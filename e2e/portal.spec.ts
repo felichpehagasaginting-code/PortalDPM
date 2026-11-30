@@ -1,0 +1,72 @@
+import { expect, test } from '@playwright/test';
+
+test.describe('Portal Parlemen Aksara smoke tests', () => {
+  test('Beranda loads with hero, skip link, and respects reduced motion (Mode Hemat)', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await expect(page.locator('h1')).toContainText('Parlemen');
+    await expect(page.locator('a.skip-link')).toHaveAttribute('href', '#isi');
+    await expect(page.locator('body')).toHaveClass(/hemat/);
+    await expect(page.locator('#hierarki')).toBeVisible();
+    await expect(page.locator('#sorot')).toBeVisible();
+  });
+
+  test('Public routes render cleanly without uncaught errors', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    for (const route of [
+      '/profil',
+      '/regulasi',
+      '/regulasi/prolegmas',
+      '/regulasi/risalah',
+      '/rapor',
+      '/riset',
+      '/agenda',
+      '/aspirasi',
+    ]) {
+      const res = await page.goto(route);
+      expect(res?.status()).toBe(200);
+      await expect(page.locator('main#isi')).toBeVisible();
+    }
+    expect(errors).toEqual([]);
+  });
+
+  test('Aspirasi persists offline draft in localStorage', async ({ page }) => {
+    await page.goto('/aspirasi');
+    await page.fill('#asp-desc', 'Pengujian draf luring lokal dari mahasiswa PKL.');
+    await page.reload();
+    await expect(page.locator('#asp-desc')).toHaveValue(
+      'Pengujian draf luring lokal dari mahasiswa PKL.',
+    );
+    await expect(page.getByText('Draf belum terkirim tersimpan di perangkat ini.')).toBeVisible();
+  });
+});
+
+  test('Badan Kehormatan structure reflects Badan TI & PDD, PSDO, and Kestari', async ({
+    page,
+  }) => {
+    await page.goto('/profil');
+    await expect(
+      page.getByText('Badan Kehormatan (Badan TI & PDD, Badan PSDO, dan Badan Kestari)', {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(page.getByText('Independen dari Dewan Inti')).toHaveCount(0);
+  });
+
+  test('SEO endpoints and custom 404 page work cleanly', async ({ page }) => {
+    const robots = await page.request.get('/robots.txt');
+    expect(robots.status()).toBe(200);
+    expect(await robots.text()).toContain('Disallow: /admin');
+
+    const sitemap = await page.request.get('/sitemap.xml');
+    expect(sitemap.status()).toBe(200);
+    expect(await sitemap.text()).toContain('/regulasi');
+
+    const notFound = await page.goto('/halaman-tidak-ada-xyz');
+    expect(notFound?.status()).toBe(404);
+    await expect(page.getByText('Tautan ini tidak ada di portal.')).toBeVisible();
+  });
