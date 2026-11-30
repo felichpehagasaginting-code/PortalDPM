@@ -1,0 +1,629 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useToast } from '@/components/ui/Toast';
+import { compressImageForUpload } from '@/lib/image-compress';
+import { ASPIRATION_CATEGORIES } from '@/lib/constants';
+import type { AspirationCategory, AspirationTrackingResult } from '@/types/database';
+
+const DRAFT_KEY = 'parlemen-aksara-aspirasi-draft-v1';
+
+interface LocalDraft {
+  category: AspirationCategory;
+  nim: string;
+  description: string;
+  isAnonymous: boolean;
+  contact: string;
+  updatedAt: string;
+}
+
+function subscribeOnlineStatus(callback: () => void) {
+  window.addEventListener('online', callback);
+  window.addEventListener('offline', callback);
+  return () => {
+    window.removeEventListener('online', callback);
+    window.removeEventListener('offline', callback);
+  };
+}
+
+function getOnlineSnapshot() {
+  return navigator.onLine;
+}
+
+function getOnlineServerSnapshot() {
+  return true;
+}
+
+const TIMELINE_STEPS: Array<{
+  key: AspirationTrackingResult['status'];
+  label: string;
+  desc: string;
+}> = [
+  {
+    key: 'diterima',
+    label: 'Diterima',
+    desc: 'Laporan masuk ke sistem dan kode tiket diterbitkan.',
+  },
+  {
+    key: 'diverifikasi',
+    label: 'Diverifikasi (target ≤ 48 jam)',
+    desc: 'Komisi III memeriksa kelengkapan laporan tanpa membuka identitas ke pihak terlapor.',
+  },
+  {
+    key: 'diproses',
+    label: 'Diproses',
+    desc: 'Komisi atau Dewan Inti menindaklanjuti ke unit kampus, pengelola asrama, atau mitra PKL.',
+  },
+  {
+    key: 'selesai',
+    label: 'Selesai',
+    desc: 'Tindak lanjut selesai dan catatan penyelesaian dicantumkan.',
+  },
+];
+
+function formatTimeId(iso: string | null): string {
+  if (!iso) return 'Menunggu';
+  return new Date(iso).toLocaleString('id-ID', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+}
+
+export function AspirasiPortal({
+  initialTicketCode,
+  initialTicketResult = null,
+  initialTrackError = '',
+}: {
+  initialTicketCode?: string;
+  initialTicketResult?: AspirationTrackingResult | null;
+  initialTrackError?: string;
+}) {
+  const { showToast } = useToast();
+
+  // Form states
+  const [category, setCategory] = useState<AspirationCategory>('praktikum');
+  const [nim, setNim] = useState('');
+  const [description, setDescription] = useState('');
+  const [isAnonymous, setIsAnonymous] = useState(true);
+  const [contact, setContact] = useState('');
+  const [attachment, setAttachment] = useState<File | null>(null);
+  const [attachmentNote, setAttachmentNote] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [createdTicket, setCreatedTicket] = useState<{
+    ticketCode: string;
+    slaDeadlineAt: string;
+  } | null>(null);
+
+  // Offline & localStorage draft states
+  const isOnline = useSyncExternalStore(
+    subscribeOnlineStatus,
+    getOnlineSnapshot,
+    getOnlineServerSnapshot,
+  );
+  const hasSavedDraft = Boolean(!createdTicket && (nim || description || contact));
+
+  // Tracker states
+  const [trackCode, setTrackCode] = useState(initialTicketCode ?? '');
+  const [tracking, setTracking] = useState(false);
+  const [trackError, setTrackError] = useState(initialTrackError);
+  const [ticketResult, setTicketResult] = useState<AspirationTrackingResult | null>(
+    initialTicketResult,
+  );
+
+  const hasHydratedDraft = useRef(false);
+
+  // Hydrate saved draft once after mount
+  useEffect(() => {
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      try {
+        const raw = window.localStorage.getItem(DRAFT_KEY);
+        if (!raw) return;
+        const draft = JSON.parse(raw) as Partial<LocalDraft>;
+        if (draft.description || draft.nim || draft.contact) {
+          if (draft.category) setCategory(draft.category);
+          if (draft.nim) setNim(draft.nim);
+          if (draft.description) setDescription(draft.description);
+          if (typeof draft.isAnonymous === 'boolean') setIsAnonymous(draft.isAnonymous);
+          if (draft.contact) setContact(draft.contact);
+        }
+      } catch {
+        // Ignore storage read error
+      } finally {
+        hasHydratedDraft.current = true;
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Auto-save draft to localStorage
+  useEffect(() => {
+    if (!hasHydratedDraft.current || createdTicket) return;
+    if (!nim && !description && !contact) {
+      try {
+        window.localStorage.removeItem(DRAFT_KEY);
+      } catch {
+        // Ignore
+      }
+      return;
+    }
+
+    const payload: LocalDraft = {
+      category,
+      nim,
+      description,
+      isAnonymous,
+      contact,
+      updatedAt: new Date().toISOString(),
+    };
+    try {
+      window.localStorage.setItem(DRAFT_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [category, nim, description, isAnonymous, contact, createdTicket]);
+
+  const runTrackLookup = useCallback(async (codeToLookup: string) => {
+    const cleaned = codeToLookup.trim().toUpperCase();
+    if (!cleaned) {
+      setTrackError('Masukkan kode tiket, misalnya ASP-2026-0001.');
+      return;
+    }
+    setTracking(true);
+    setTrackError('');
+    setTicketResult(null);
+
+    try {
+      const res = await fetch(
+        `/api/aspirations/track?code=${encodeURIComponent(cleaned)}`,
+      );
+      const data = (await res.json()) as {
+        ticket?: AspirationTrackingResult;
+        error?: string;
+      };
+      if (!res.ok || !data.ticket) {
+        setTrackError(data.error ?? 'Tiket tidak ditemukan.');
+        return;
+      }
+      setTicketResult(data.ticket);
+    } catch {
+      setTrackError('Gagal memeriksa status tiket. Periksa koneksi jaringan kamu.');
+    } finally {
+      setTracking(false);
+    }
+  }, []);
+
+  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    setFormError('');
+    if (!file) {
+      setAttachment(null);
+      setAttachmentNote('');
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setFormError('Ukuran foto terlalu besar (maksimal 5 MB). Pilih foto lain.');
+      e.target.value = '';
+      return;
+    }
+
+    try {
+      const compressed = await compressImageForUpload(file);
+      setAttachment(compressed);
+      const kb = Math.max(1, Math.round(compressed.size / 1024));
+      setAttachmentNote(`Siap dikirim (${kb} KB setelah kompresi di perangkat).`);
+    } catch {
+      setAttachment(file);
+      setAttachmentNote(`Siap dikirim (${Math.round(file.size / 1024)} KB).`);
+    }
+  }
+
+  async function submitAspiration() {
+    setFormError('');
+    if (!isOnline) {
+      setFormError(
+        'Perangkat sedang luring. Draf sudah tersimpan di perangkat dan bisa dikirim saat sinyal kembali.',
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const fd = new FormData();
+      fd.set('category', category);
+      fd.set('nim', nim);
+      fd.set('description', description);
+      fd.set('isAnonymous', String(isAnonymous));
+      fd.set('contact', contact);
+      if (attachment) {
+        fd.set('attachment', attachment);
+      }
+
+      const res = await fetch('/api/aspirations', {
+        method: 'POST',
+        body: fd,
+      });
+
+      const payload = (await res.json()) as {
+        ticketCode?: string;
+        slaDeadlineAt?: string;
+        error?: string;
+      };
+
+      if (!res.ok || !payload.ticketCode) {
+        setFormError(payload.error ?? 'Gagal mengirim aspirasi.');
+        return;
+      }
+
+      try {
+        window.localStorage.removeItem(DRAFT_KEY);
+      } catch {
+        // Ignore
+      }
+      setCreatedTicket({
+        ticketCode: payload.ticketCode,
+        slaDeadlineAt: payload.slaDeadlineAt ?? '',
+      });
+      setTrackCode(payload.ticketCode);
+      setNim('');
+      setDescription('');
+      setContact('');
+      setAttachment(null);
+      setAttachmentNote('');
+      showToast('Aspirasi terkirim');
+    } catch {
+      setFormError(
+        'Gagal mengirim karena koneksi terputus. Draf kamu tetap tersimpan di perangkat.',
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function handleFormSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    submitAspiration();
+  }
+
+  function clearDraft() {
+    try {
+      window.localStorage.removeItem(DRAFT_KEY);
+    } catch {
+      // Ignore
+    }
+    setNim('');
+    setDescription('');
+    setContact('');
+    setAttachment(null);
+    setAttachmentNote('');
+  }
+
+  async function copyTicketCode(code: string) {
+    try {
+      await navigator.clipboard.writeText(code);
+      showToast('Kode tiket disalin');
+    } catch {
+      showToast('Salin kode secara manual: ' + code);
+    }
+  }
+
+  const currentStageIndex = ticketResult
+    ? TIMELINE_STEPS.findIndex((s) => s.key === ticketResult.status)
+    : -1;
+
+  return (
+    <div className="mt-10 space-y-14">
+      {/* 1. Kotak jaminan kerahasiaan */}
+      <section
+        aria-label="Jaminan kerahasiaan pelapor"
+        className="rounded-[12px] border border-[var(--tinta)] bg-[var(--lembar)] p-6 md:p-8"
+      >
+        <h2 className="disp text-[1.45rem]">Jaminan kerahasiaan pelapor</h2>
+        <ul className="mt-3 list-disc space-y-1.5 pl-5 text-[0.95rem] text-[var(--redam)]">
+          <li>
+            NIM hanya dipakai untuk memverifikasi status mahasiswa aktif dan disimpan dalam bentuk
+            hash searah pada data tiket.
+          </li>
+          <li>
+            Jika memilih kirim anonim, identitas asli dienkripsi terpisah dan hanya dapat diakses
+            oleh Dewan Inti dan Komisi III dengan pencatatan audit log permanen.
+          </li>
+          <li>Identitas pelapor tidak pernah dibuka kepada pihak terlapor dalam kondisi apa pun.</li>
+        </ul>
+      </section>
+
+      {/* Pita offline / draf belum terkirim */}
+      {(!isOnline || (hasSavedDraft && !createdTicket)) && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-4 rounded-[12px] bg-[var(--buah)] p-5 text-[var(--tinta)]"
+        >
+          <p className="font-medium">
+            {!isOnline
+              ? 'Kamu sedang luring. Draf tersimpan di perangkat dan bisa dikirim saat sinyal kembali.'
+              : 'Draf belum terkirim tersimpan di perangkat ini.'}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {isOnline && hasSavedDraft && (
+              <button
+                type="button"
+                disabled={submitting}
+                className="btn btn-p"
+                onClick={submitAspiration}
+              >
+                Kirim draf
+              </button>
+            )}
+            {hasSavedDraft && (
+              <button type="button" className="btn btn-s" onClick={clearDraft}>
+                Hapus draf
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 2. Form Aspirasi (1 kolom) atau Layar Konfirmasi */}
+      <section aria-label="Formulir penyampaian aspirasi">
+        {createdTicket ? (
+          <div className="card-flat p-6 md:p-10">
+            <p className="text-[0.9rem] font-semibold text-[var(--lulus)]">
+              Aspirasi berhasil diterima
+            </p>
+            <h2 className="disp tabular mt-2 text-[clamp(2rem,5vw,3.5rem)]">
+              {createdTicket.ticketCode}
+            </h2>
+            <p className="mt-3 max-w-[54ch] text-[var(--redam)]">
+              Simpan kode tiket ini untuk melacak progres tindak lanjut tanpa perlu login. Target
+              respon awal maksimal 2×24 jam ({formatTimeId(createdTicket.slaDeadlineAt)}).
+            </p>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <button
+                type="button"
+                className="btn btn-p"
+                onClick={() => copyTicketCode(createdTicket.ticketCode)}
+              >
+                Salin kode
+              </button>
+              <button
+                type="button"
+                className="btn btn-s"
+                onClick={() => {
+                  setCreatedTicket(null);
+                  runTrackLookup(createdTicket.ticketCode);
+                }}
+              >
+                Lacak tiket ini
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form className="card-flat space-y-6 p-6 md:p-8" onSubmit={handleFormSubmit}>
+            <div>
+              <p className="mb-2.5 text-[0.95rem] font-medium">Kategori masalah</p>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Kategori aspirasi">
+                {ASPIRATION_CATEGORIES.map((cat) => (
+                  <button
+                    key={cat.value}
+                    type="button"
+                    className={`chip ${category === cat.value ? 'active' : ''}`}
+                    aria-pressed={category === cat.value}
+                    onClick={() => setCategory(cat.value)}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="asp-nim" className="mb-2 block text-[0.95rem] font-medium">
+                NIM mahasiswa aktif (9 digit)
+              </label>
+              <input
+                id="asp-nim"
+                name="nim"
+                type="text"
+                inputMode="numeric"
+                maxLength={9}
+                required
+                placeholder="Contoh: 202515001"
+                className="field-input"
+                value={nim}
+                onChange={(e) => setNim(e.target.value)}
+              />
+              {nim.length > 0 && !/^\d{9}$/.test(nim.trim()) && (
+                <p className="mt-1.5 text-[0.82rem] text-[var(--gagal)]">
+                  NIM wajib tepat 9 digit angka ({nim.trim().length}/9).
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="asp-desc" className="mb-2 block text-[0.95rem] font-medium">
+                Uraian masalah atau usulan
+              </label>
+              <textarea
+                id="asp-desc"
+                name="description"
+                required
+                placeholder="Ceritakan kronologi, lokasi (asrama, lab, atau unit PKL), dan dampak yang terjadi..."
+                className="field-textarea"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+              />
+              <p className="tabular mt-1.5 text-[0.82rem] text-[var(--redam)]">
+                {description.trim().length} / 20 karakter minimal
+              </p>
+            </div>
+
+            <div>
+              <label htmlFor="asp-photo" className="mb-2 block text-[0.95rem] font-medium">
+                Lampiran foto pendukung (opsional, maksimal 5 MB)
+              </label>
+              <input
+                id="asp-photo"
+                name="attachment"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="block w-full text-[0.9rem] file:mr-4 file:min-h-[44px] file:rounded-[6px] file:border file:border-[var(--tinta)] file:bg-transparent file:px-4 file:font-semibold file:text-[var(--tinta)]"
+                onChange={handleFileChange}
+              />
+              {attachmentNote && (
+                <p className="mt-1.5 text-[0.85rem] text-[var(--lulus)]">{attachmentNote}</p>
+              )}
+            </div>
+
+            <div>
+              <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-3">
+                <input
+                  type="checkbox"
+                  name="isAnonymous"
+                  checked={isAnonymous}
+                  onChange={(e) => setIsAnonymous(e.target.checked)}
+                  className="h-5 w-5 accent-[var(--pelepah)]"
+                />
+                <span className="text-[0.95rem] font-medium">
+                  Sembunyikan identitas saya (kirim sebagai anonim terverifikasi)
+                </span>
+              </label>
+            </div>
+
+            <div>
+              <label htmlFor="asp-contact" className="mb-2 block text-[0.95rem] font-medium">
+                Kontak untuk tindak lanjut (opsional — WhatsApp atau email)
+              </label>
+              <input
+                id="asp-contact"
+                name="contact"
+                type="text"
+                placeholder="Hanya disimpan terenkripsi jika Komisi III perlu klarifikasi"
+                className="field-input"
+                value={contact}
+                onChange={(e) => setContact(e.target.value)}
+              />
+            </div>
+
+            {formError && (
+              <p role="alert" className="text-[0.92rem] font-medium text-[var(--gagal)]">
+                {formError}
+              </p>
+            )}
+
+            <button type="submit" disabled={submitting} className="btn btn-p">
+              {submitting ? 'Mengirim aspirasi...' : 'Kirim aspirasi'}
+            </button>
+          </form>
+        )}
+      </section>
+
+      {/* 3. Pelacak tiket publik */}
+      <section id="lacak" className="border-t border-[var(--tinta)] pt-12">
+        <div className="grid gap-8 md:grid-cols-[5fr_7fr] md:gap-16">
+          <div>
+            <h2 className="text-[clamp(1.8rem,3.6vw,2.8rem)]">Lacak status tiket</h2>
+            <p className="mt-3 max-w-[42ch] text-[var(--redam)]">
+              Masukkan kode tiket yang diterima setelah mengirim aspirasi.
+            </p>
+          </div>
+
+          <div>
+            <form
+              className="flex flex-col gap-3 sm:flex-row"
+              onSubmit={(e) => {
+                e.preventDefault();
+                runTrackLookup(trackCode);
+              }}
+            >
+              <input
+                aria-label="Kode tiket aspirasi"
+                name="trackCode"
+                className="field-input flex-1"
+                placeholder="ASP-2026-0001"
+                autoComplete="off"
+                value={trackCode}
+                onChange={(e) => setTrackCode(e.target.value)}
+              />
+              <button type="submit" disabled={tracking} className="btn btn-p shrink-0">
+                {tracking ? 'Mencari...' : 'Lacak tiket'}
+              </button>
+            </form>
+
+            {trackError && (
+              <p role="alert" className="mt-3 text-[0.92rem] font-medium text-[var(--gagal)]">
+                {trackError}
+              </p>
+            )}
+
+            {ticketResult && (
+              <div className="card-flat mt-6 p-6 md:p-8">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--garis)] pb-4">
+                  <div>
+                    <span className="text-[0.85rem] text-[var(--redam)]">Kode tiket</span>
+                    <h3 className="disp tabular text-[1.6rem]">{ticketResult.ticket_code}</h3>
+                  </div>
+                  <span className="tabular text-[0.875rem] text-[var(--redam)]">
+                    Batas respon awal: {formatTimeId(ticketResult.sla_deadline_at)}
+                  </span>
+                </div>
+
+                {/* Garis waktu vertikal 4 status */}
+                <ol className="relative mt-6 list-none space-y-6 pl-7">
+                  <span
+                    className="absolute bottom-2 left-[4px] top-2 w-[2px] bg-[var(--garis)]"
+                    aria-hidden="true"
+                  />
+                  {TIMELINE_STEPS.map((step, idx) => {
+                    const reached = idx <= currentStageIndex;
+                    const timestamp =
+                      step.key === 'diterima'
+                        ? ticketResult.created_at
+                        : step.key === 'diverifikasi'
+                          ? ticketResult.verified_at
+                          : step.key === 'diproses'
+                            ? ticketResult.in_progress_at
+                            : ticketResult.resolved_at;
+
+                    return (
+                      <li key={step.key} className="relative">
+                        <span
+                          aria-hidden="true"
+                          className={`absolute -left-7 top-1.5 h-[10px] w-[10px] rounded-full ${
+                            reached ? 'bg-[var(--pelepah)]' : 'bg-[var(--garis)]'
+                          }`}
+                        />
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                          <p className={`font-semibold ${reached ? '' : 'text-[var(--redam)]'}`}>
+                            {step.label}
+                          </p>
+                          <span className="tabular text-[0.82rem] text-[var(--redam)]">
+                            {timestamp ? formatTimeId(timestamp) : reached ? 'Aktif' : 'Menunggu'}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-[0.9rem] text-[var(--redam)]">{step.desc}</p>
+                      </li>
+                    );
+                  })}
+                </ol>
+
+                {ticketResult.resolution_note && (
+                  <div className="mt-6 border-t border-[var(--garis)] pt-4">
+                    <p className="text-[0.85rem] font-semibold text-[var(--redam)]">
+                      Catatan tindak lanjut
+                    </p>
+                    <p className="mt-1">{ticketResult.resolution_note}</p>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
