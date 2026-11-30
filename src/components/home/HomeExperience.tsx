@@ -1021,6 +1021,51 @@ export function HomeExperience({ data }: { data: HomeSummaryData }) {
           </div>
         </section>
 
+        {/* 6C. SmartPemira (tautan resmi ke portal e-voting independen KPUM) */}
+        <section
+          className="border-t border-[var(--garis)] bg-[var(--kertas)] py-[clamp(72px,9vw,120px)]"
+          id="pemira"
+        >
+          <div className="wrap grid gap-9 md:grid-cols-[5fr_7fr] md:gap-16">
+            <div>
+              <h2 className="text-[clamp(2rem,4.5vw,3.5rem)]">Pemira digital Poltek CWE.</h2>
+              <p className="mt-4 max-w-[40ch] text-[var(--redam)]">
+                Pemungutan suara Pemilihan Raya Mahasiswa (Pemira) dikelola secara independen oleh
+                KPUM melalui sistem SmartPemira, terpisah dari portal legislasi DPM.
+              </p>
+            </div>
+
+            <div className="card-flat flex flex-col justify-between gap-6 p-6 md:p-8">
+              <div>
+                <p className="text-[0.875rem] font-semibold text-[var(--pelepah)]">
+                  Kanal resmi e-voting KPUM
+                </p>
+                <h3 className="disp mt-2 text-[clamp(1.5rem,2.8vw,2.1rem)] leading-[1.15]">
+                  SmartPemira Politeknik Kelapa Sawit Citra Widya Edukasi
+                </h3>
+                <p className="mt-3 max-w-[56ch] text-[var(--redam)]">
+                  Akses bilik suara digital, cek informasi kandidat, dan pantau pelaksanaan
+                  pemilihan raya mahasiswa langsung di portal resmi SmartPemira.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-4">
+                <a
+                  href="https://smart-pemira-poltek-cwe.vercel.app/"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn btn-p"
+                >
+                  Buka portal SmartPemira
+                </a>
+                <Link href="/regulasi/prolegmas" className="link-u">
+                  Lihat RUU Pemira Digital
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
+
         {/* 7. Aspirasi (blok penuh --buah + zona aman pelapor + ilustrasi pelacak) */}
         <section
           className="asp-section bg-[var(--buah)] py-[clamp(80px,12vw,160px)] text-[var(--tinta)]"
