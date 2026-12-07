@@ -70,6 +70,7 @@ export function AdminNav({
             <Link
               key={l.href}
               href={l.href}
+              aria-current={pathname === l.href ? 'page' : undefined}
               className={`chip no-underline ${pathname === l.href ? 'active' : ''}`}
             >
               {l.label}

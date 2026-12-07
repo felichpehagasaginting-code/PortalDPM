@@ -219,12 +219,16 @@ export function ProlegmasView({
                     inputMode="numeric"
                     maxLength={9}
                     required
+                    autoComplete="off"
+                    spellCheck={false}
                     placeholder="Contoh: 202515001"
                     className="field-input"
+                    aria-invalid={nim.length > 0 && !/^\d{9}$/.test(nim.trim())}
+                    aria-describedby="consult-nim-help"
                     value={nim}
                     onChange={(e) => setNim(e.target.value)}
                   />
-                  <p className="mt-1.5 text-[0.82rem] text-[var(--redam)]">
+                  <p id="consult-nim-help" className="mt-1.5 text-[0.82rem] text-[var(--redam)]">
                     {nim.length > 0 && !/^\d{9}$/.test(nim.trim())
                       ? 'NIM harus tepat 9 digit angka.'
                       : 'NIM hanya dipakai untuk verifikasi mahasiswa aktif dan disimpan dalam bentuk hash.'}
@@ -277,13 +281,14 @@ export function ProlegmasView({
                     id="consult-feedback"
                     name="feedback"
                     required
-                    placeholder="Tuliskan usulan perubahan atau catatan perbaikan pasal..."
+                    maxLength={2500}
+                    placeholder="Tuliskan usulan perubahan atau catatan perbaikan pasal…"
                     className="field-textarea"
                     value={feedback}
                     onChange={(e) => setFeedback(e.target.value)}
                   />
                   <p className="tabular mt-1.5 text-[0.82rem] text-[var(--redam)]">
-                    {feedback.trim().length} / 15 karakter minimal
+                    {feedback.trim().length} / 2500 karakter · minimal 15
                   </p>
                 </div>
 
@@ -301,8 +306,15 @@ export function ProlegmasView({
                 )}
 
                 <button type="submit" disabled={submitting} className="btn btn-p">
-                  {submitting ? 'Mengirim masukan...' : 'Kirim masukan pasal'}
+                  {submitting ? 'Mengirim masukan…' : 'Kirim masukan pasal'}
                 </button>
+                <p className="text-[0.85rem] text-[var(--redam)]">
+                  Masukan tercatat atas nama NIM terverifikasi. Butuh penjelasan?{' '}
+                  <Link href="/bantuan#prolegmas" className="underline underline-offset-2">
+                    Baca alur PROLEGMAS
+                  </Link>
+                  .
+                </p>
               </form>
             )}
           </div>

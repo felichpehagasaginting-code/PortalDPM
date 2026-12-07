@@ -3,6 +3,7 @@ import Image from 'next/image';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { ProfilMotion } from '@/components/profil/ProfilMotion';
+import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { getPortalMeta } from '@/lib/data';
 
 export const dynamic = 'force-dynamic';
@@ -58,6 +59,7 @@ export default async function ProfilPage() {
         {/* Header Profil */}
         <section className="border-b border-[var(--garis)] py-16 md:py-24">
           <div className="wrap">
+            <Breadcrumbs items={[{ label: 'Profil' }]} />
             <p className="mb-3 text-[0.95rem] font-medium text-[var(--redam)]">
               DPM Politeknik Kelapa Sawit Citra Widya Edukasi, Periode {meta.periode}
             </p>

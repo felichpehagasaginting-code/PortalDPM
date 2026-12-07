@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
+import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { SelegtifForm } from '@/components/agenda/SelegtifForm';
 import { getPortalMeta } from '@/lib/data';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
@@ -52,6 +53,7 @@ export default async function AgendaPage() {
       <Header />
       <main id="isi" tabIndex={-1} className="min-h-[70svh] bg-[var(--kertas)] py-14 text-[var(--tinta)]">
         <div className="wrap">
+          <Breadcrumbs items={[{ label: 'Agenda' }]} />
           <p className="mb-2 text-[0.9rem] font-medium text-[var(--redam)]">
             Badan PSDO & Kestari — Jadwal Terpadu
           </p>

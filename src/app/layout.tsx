@@ -47,7 +47,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="id" className={`${bricolage.variable} ${jakarta.variable}`}>
-      <body>
+      <body id="atas">
         <a className="skip-link" href="#isi">
           Lompat ke isi
         </a>

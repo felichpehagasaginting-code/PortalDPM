@@ -26,6 +26,7 @@ test.describe('Portal Parlemen Aksara smoke tests', () => {
       '/riset',
       '/agenda',
       '/aspirasi',
+      '/bantuan',
     ]) {
       const res = await page.goto(route);
       expect(res?.status()).toBe(200);
@@ -69,4 +70,5 @@ test.describe('Portal Parlemen Aksara smoke tests', () => {
     const notFound = await page.goto('/halaman-tidak-ada-xyz');
     expect(notFound?.status()).toBe(404);
     await expect(page.getByText('Tautan ini tidak ada di portal.')).toBeVisible();
+    await expect(page.locator('form[action="/regulasi"]')).toBeVisible();
   });

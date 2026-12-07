@@ -48,9 +48,24 @@ export function Footer({
           <div className="flex flex-wrap items-center gap-5">
             <span>Helpdesk aktif, balasan awal maksimal 2×24 jam</span>
             <span>Periode {periode}</span>
-            <Link href="/admin" className="border-b border-[#4A5A51] text-[var(--kertas)] no-underline">
+            <Link
+              href="/bantuan"
+              className="inline-flex min-h-[44px] items-center border-b border-[#4A5A51] text-[var(--kertas)] no-underline"
+            >
+              Bantuan &amp; istilah
+            </Link>
+            <Link
+              href="/admin"
+              className="inline-flex min-h-[44px] items-center border-b border-[#4A5A51] text-[var(--kertas)] no-underline"
+            >
               Portal Admin
             </Link>
+            <a
+              href="#atas"
+              className="inline-flex min-h-[44px] items-center border-b border-[#4A5A51] text-[var(--kertas)] no-underline"
+            >
+              Kembali ke atas
+            </a>
           </div>
         </div>
       </div>

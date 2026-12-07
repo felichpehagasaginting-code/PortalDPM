@@ -5,6 +5,7 @@ import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { LevelGlyph } from '@/components/regulasi/LevelGlyph';
 import { CopyVerificationLink } from '@/components/regulasi/CopyVerificationLink';
+import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { getPortalMeta } from '@/lib/data';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { REGULATION_LEVEL_LABELS } from '@/lib/validation';
@@ -104,11 +105,14 @@ export default async function RegulationDetailPage({
       <Header />
       <main id="isi" tabIndex={-1} className="min-h-[70svh] bg-[var(--kertas)] py-14 text-[var(--tinta)]">
         <div className="wrap max-w-[960px]">
-          <Link href="/regulasi" className="link-u text-[0.9rem] text-[var(--redam)]">
-            Kembali ke daftar regulasi
-          </Link>
+          <Breadcrumbs
+            items={[
+              { label: 'Regulasi', href: '/regulasi' },
+              { label: regulation.doc_number },
+            ]}
+          />
 
-          <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-b border-[var(--tinta)] pb-4">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-b border-[var(--tinta)] pb-4">
             <LevelGlyph level={regulation.level} />
             <span className={`text-[0.95rem] font-semibold ${st.colorClass}`}>
               Status: {st.label}

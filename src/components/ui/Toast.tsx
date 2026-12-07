@@ -27,6 +27,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     setToasts((prev) => [...prev, { id, message }]);
   }, []);
 
+  const dismissToast = useCallback((id: number) => {
+    setToasts((prev) => prev.filter((toast) => toast.id !== id));
+  }, []);
+
   useEffect(() => {
     if (toasts.length === 0) return;
     const timer = setTimeout(() => {
@@ -47,9 +51,17 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           <div
             key={toast.id}
             role="status"
-            className="pointer-events-auto rounded-[6px] border border-[var(--tinta)] bg-[var(--kertas)] px-4 py-3 text-[0.92rem] font-medium text-[var(--tinta)]"
+            className="pointer-events-auto flex items-start gap-3 rounded-[6px] border border-[var(--tinta)] bg-[var(--kertas)] px-4 py-3 text-[0.92rem] font-medium text-[var(--tinta)]"
           >
-            {toast.message}
+            <span className="flex-1">{toast.message}</span>
+            <button
+              type="button"
+              aria-label="Tutup notifikasi"
+              onClick={() => dismissToast(toast.id)}
+              className="inline-flex h-11 w-11 shrink-0 -my-2 -mr-2 items-center justify-center rounded-full border border-[var(--garis)] text-[1rem] leading-none transition-colors duration-150 hover:border-[var(--tinta)]"
+            >
+              <span aria-hidden="true">×</span>
+            </button>
           </div>
         ))}
       </div>

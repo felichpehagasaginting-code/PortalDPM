@@ -1,6 +1,8 @@
 'use client';
 
+import Link from 'next/link';
 import { useMemo, useState } from 'react';
+import { InfoNote } from '@/components/ui/InfoNote';
 import type { FinancialReport, KpiScore } from '@/types/database';
 
 export function RaporView({
@@ -32,11 +34,33 @@ export function RaporView({
     setOpenIds((prev) => ({ ...prev, [id]: !prev[id] }));
   }
 
+  function resetFilters() {
+    setQuarter('all');
+    setOrmawaFilter('all');
+  }
+
+  const hasActiveFilter = quarter !== 'all' || ormawaFilter !== 'all';
+
   const auditReports = reports.filter((r) => r.kind === 'audit_triwulan');
   const monthlyReports = reports.filter((r) => r.kind === 'keuangan_bulanan');
 
   return (
-    <div className="mt-10 space-y-16">
+    <div className="mt-8 space-y-16">
+      <InfoNote title="Cara menghitung skor dan membaca batas lulus">
+        <p>
+          Skor akhir = GBHPK 25% + Anggaran 30% + Partisipasi 25% + Administrasi 20%. Garis putus-putus
+          pada setiap bar menandai batas lulus 65.
+        </p>
+        <p>
+          Skor 65 ke atas berstatus Lulus. Di bawah 65 masuk Perlu pembinaan dan mendapat catatan
+          Komisi II.{' '}
+          <Link href="/bantuan#rapor" className="underline underline-offset-2">
+            Panduan rapor KPI
+          </Link>
+          .
+        </p>
+      </InfoNote>
+
       {/* Filter */}
       <section aria-label="Filter rapor KPI">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--tinta)] pb-5">
@@ -82,10 +106,42 @@ export function RaporView({
           </div>
         </div>
 
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-[0.875rem] text-[var(--redam)]">
+          <p className="tabular" aria-live="polite">
+            Menampilkan {filtered.length} dari {scores.length} program kerja
+            {ormawaFilter !== 'all' ? ` — ${ormawaFilter}` : ''}
+            {quarter !== 'all' ? ` — Triwulan ${quarter}` : ''}.
+          </p>
+          {hasActiveFilter && (
+            <button type="button" className="link-u text-[0.85rem]" onClick={resetFilters}>
+              Reset filter
+            </button>
+          )}
+        </div>
+
         {/* Daftar skor KPI */}
         {filtered.length === 0 ? (
-          <div className="card-flat mt-6 p-6">
-            <p>Belum ada skor KPI yang diterbitkan untuk pilihan ini.</p>
+          <div className="card-flat mt-4 p-6">
+            <p>
+              {scores.length === 0
+                ? 'Belum ada skor KPI yang diterbitkan untuk periode ini.'
+                : 'Tidak ada program kerja yang cocok dengan filter saat ini.'}
+            </p>
+            <p className="mt-2 text-[0.92rem] text-[var(--redam)]">
+              {scores.length === 0
+                ? 'Rapor akan tampil setelah Komisi II menerbitkan evaluasi triwulanan.'
+                : 'Coba pilih semua triwulan atau semua ormawa.'}
+            </p>
+            <div className="mt-4 flex flex-wrap gap-3">
+              {hasActiveFilter && (
+                <button type="button" className="btn btn-p" onClick={resetFilters}>
+                  Tampilkan semua program kerja
+                </button>
+              )}
+              <Link href="/bantuan#rapor" className="btn btn-s">
+                Baca panduan KPI
+              </Link>
+            </div>
           </div>
         ) : (
           <ul className="mt-2 list-none p-0">
@@ -104,6 +160,7 @@ export function RaporView({
                   <button
                     type="button"
                     aria-expanded={isOpen}
+                    aria-controls={`kpi-detail-${item.id}`}
                     onClick={() => toggleRow(item.id)}
                     className="flex min-h-[72px] w-full cursor-pointer flex-col justify-between gap-3 py-5 text-left transition-colors duration-150 hover:bg-[var(--lembar)] md:flex-row md:items-center md:px-2"
                   >
@@ -131,38 +188,42 @@ export function RaporView({
                     </div>
                   </button>
 
-                  {isOpen && (
-                    <div className="border-t border-[var(--garis)] bg-[var(--lembar)] px-4 py-6 md:px-6">
-                      <div className="grid gap-5">
-                        {bars.map((bar) => (
-                          <div key={bar.label}>
-                            <div className="tabular mb-1.5 flex justify-between text-[0.9rem]">
-                              <span>{bar.label}</span>
-                              <span className="font-semibold">{bar.val}</span>
-                            </div>
-                            <div className="relative h-2 rounded bg-[var(--garis)]">
-                              <div
-                                className="h-full rounded bg-[var(--pelepah)]"
-                                style={{ width: `${Math.min(100, Math.max(0, bar.val))}%` }}
-                              />
-                              <span
-                                className="pointer-events-none absolute -top-1.5 -bottom-1.5 left-[65%] border-l-2 border-dashed border-[var(--buah)]"
-                                aria-hidden="true"
-                              />
-                            </div>
+                  <div
+                    id={`kpi-detail-${item.id}`}
+                    role="region"
+                    aria-label={`Rincian ${item.program}`}
+                    hidden={!isOpen}
+                    className="border-t border-[var(--garis)] bg-[var(--lembar)] px-4 py-6 md:px-6"
+                  >
+                    <div className="grid gap-5">
+                      {bars.map((bar) => (
+                        <div key={bar.label}>
+                          <div className="tabular mb-1.5 flex justify-between text-[0.9rem]">
+                            <span>{bar.label}</span>
+                            <span className="font-semibold">{bar.val}</span>
                           </div>
-                        ))}
-                      </div>
-                      <span className="mt-3 ml-[65%] inline-block -translate-x-1/2 text-[0.8rem] font-medium text-[var(--buah-teks)]">
-                        Batas lulus 65
-                      </span>
-                      {item.note && (
-                        <p className="mt-4 border-t border-[var(--garis)] pt-3 text-[0.92rem] text-[var(--redam)]">
-                          Catatan Komisi II: {item.note}
-                        </p>
-                      )}
+                          <div className="relative h-2 rounded bg-[var(--garis)]">
+                            <div
+                              className="h-full rounded bg-[var(--pelepah)]"
+                              style={{ width: `${Math.min(100, Math.max(0, bar.val))}%` }}
+                            />
+                            <span
+                              className="pointer-events-none absolute -top-1.5 -bottom-1.5 left-[65%] border-l-2 border-dashed border-[var(--buah)]"
+                              aria-hidden="true"
+                            />
+                          </div>
+                        </div>
+                      ))}
                     </div>
-                  )}
+                    <span className="mt-3 ml-[65%] inline-block -translate-x-1/2 text-[0.8rem] font-medium text-[var(--buah-teks)]">
+                      Batas lulus 65
+                    </span>
+                    {item.note && (
+                      <p className="mt-4 border-t border-[var(--garis)] pt-3 text-[0.92rem] text-[var(--redam)]">
+                        Catatan Komisi II: {item.note}
+                      </p>
+                    )}
+                  </div>
                 </li>
               );
             })}

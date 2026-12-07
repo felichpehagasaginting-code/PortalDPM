@@ -898,7 +898,7 @@ export function HomeExperience({ data }: { data: HomeSummaryData }) {
               {STRUKTUR_ITEMS.map((item) => (
                 <details
                   key={item.title}
-                  className="border-b border-[var(--garis)] transition-colors duration-200 hover:bg-[var(--lembar)]"
+                  className="group border-b border-[var(--garis)] transition-colors duration-200 hover:bg-[var(--lembar)]"
                   onToggle={() => {
                     import('gsap/ScrollTrigger')
                       .then(({ ScrollTrigger }) => ScrollTrigger.refresh())
@@ -907,7 +907,7 @@ export function HomeExperience({ data }: { data: HomeSummaryData }) {
                 >
                   <summary className="disp flex min-h-[64px] cursor-pointer list-none items-center justify-between px-2 text-[clamp(1.3rem,2.4vw,1.8rem)] tracking-[-0.02em] [&::-webkit-details-marker]:hidden">
                     <span>{item.title}</span>
-                    <span aria-hidden="true" className="font-normal">
+                    <span aria-hidden="true" className="font-normal transition-transform duration-150 group-open:rotate-45">
                       +
                     </span>
                   </summary>
@@ -1102,6 +1102,9 @@ export function HomeExperience({ data }: { data: HomeSummaryData }) {
                     name="ticketCode"
                     placeholder="ASP-2026-0001"
                     autoComplete="off"
+                    autoCapitalize="characters"
+                    spellCheck={false}
+                    maxLength={13}
                     value={ticketInput}
                     onChange={(e) => setTicketInput(e.target.value)}
                   />
@@ -1114,6 +1117,13 @@ export function HomeExperience({ data }: { data: HomeSummaryData }) {
                     {ticketError}
                   </p>
                 )}
+                <p className="mt-2 text-[0.85rem]">
+                  Kode hilang?{' '}
+                  <Link href="/bantuan#aspirasi" className="underline underline-offset-2">
+                    Lihat cara menemukan tiket
+                  </Link>
+                  .
+                </p>
               </div>
             </div>
 

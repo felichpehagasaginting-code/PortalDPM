@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { RegulasiSubnav } from '@/components/regulasi/RegulasiSubnav';
+import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { getPortalMeta } from '@/lib/data';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import type { MinuteRecord, MinutesType } from '@/types/database';
@@ -38,6 +39,9 @@ export default async function RisalahPage() {
       <Header />
       <main id="isi" tabIndex={-1} className="min-h-[70svh] bg-[var(--kertas)] py-14 text-[var(--tinta)]">
         <div className="wrap">
+          <Breadcrumbs
+            items={[{ label: 'Regulasi', href: '/regulasi' }, { label: 'Risalah sidang' }]}
+          />
           <p className="mb-2 text-[0.9rem] font-medium text-[var(--redam)]">
             Keterbukaan catatan persidangan
           </p>

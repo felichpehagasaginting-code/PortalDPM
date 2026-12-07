@@ -81,16 +81,20 @@ export function SelegtifForm({ initialRegistered }: { initialRegistered: number 
                 inputMode="numeric"
                 maxLength={9}
                 required
+                autoComplete="off"
+                spellCheck={false}
                 className="field-input"
                 placeholder="202515001"
+                aria-invalid={nim.length > 0 && !/^\d{9}$/.test(nim.trim())}
+                aria-describedby="sel-nim-help"
                 value={nim}
                 onChange={(e) => setNim(e.target.value)}
               />
-              {nim.length > 0 && !/^\d{9}$/.test(nim.trim()) && (
-                <p className="mt-1 text-[0.8rem] text-[var(--gagal)]">
-                  Wajib 9 digit angka ({nim.trim().length}/9).
-                </p>
-              )}
+              <p id="sel-nim-help" className="mt-1 text-[0.8rem] text-[var(--redam)]">
+                {nim.length > 0 && !/^\d{9}$/.test(nim.trim())
+                  ? `Wajib 9 digit angka (${nim.trim().length}/9).`
+                  : '9 digit angka pada kartu mahasiswa.'}
+              </p>
             </div>
 
             <div>
@@ -104,6 +108,7 @@ export function SelegtifForm({ initialRegistered }: { initialRegistered: number 
                 inputMode="numeric"
                 maxLength={4}
                 required
+                autoComplete="off"
                 className="field-input"
                 value={angkatan}
                 onChange={(e) => setAngkatan(e.target.value)}
@@ -155,12 +160,13 @@ export function SelegtifForm({ initialRegistered }: { initialRegistered: number 
               name="motivation"
               required
               className="field-textarea"
-              placeholder="Ceritakan minatmu di bidang legislasi, pengawasan anggaran, atau advokasi mahasiswa..."
+              placeholder="Ceritakan minatmu di bidang legislasi, pengawasan anggaran, atau advokasi mahasiswa…"
+              maxLength={1500}
               value={motivation}
               onChange={(e) => setMotivation(e.target.value)}
             />
             <p className="tabular mt-1 text-[0.82rem] text-[var(--redam)]">
-              {motivation.trim().length} / 20 karakter minimal
+              {motivation.trim().length} / 1500 karakter · minimal 20
             </p>
           </div>
 

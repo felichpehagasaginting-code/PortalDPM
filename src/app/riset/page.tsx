@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
+import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
+import { GlossaryTerm } from '@/components/ui/GlossaryTerm';
 import { getPortalMeta } from '@/lib/data';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { calculateDirectorateResponseRate } from '@/lib/validation';
@@ -46,13 +48,15 @@ export default async function RisetPage() {
       <Header />
       <main id="isi" tabIndex={-1} className="min-h-[70svh] bg-[var(--kertas)] py-14 text-[var(--tinta)]">
         <div className="wrap">
+          <Breadcrumbs items={[{ label: 'Riset' }]} />
           <p className="mb-2 text-[0.9rem] font-medium text-[var(--redam)]">
             Komisi III — Advokasi Berbasis Riset
           </p>
           <h1 className="text-[clamp(2.5rem,6vw,5rem)] leading-none">Riset dan Policy Brief</h1>
           <p className="mt-4 max-w-[62ch] text-[var(--redam)]">
-            Data Survei Kesejahteraan Mahasiswa (SKMA) gelombang I dan II menjadi dasar rekomendasi
-            tertulis kepada Direktorat Politeknik Kelapa Sawit Citra Widya Edukasi.
+            Data <GlossaryTerm definition="Survei Kesejahteraan Mahasiswa: survei berkala tentang asrama, praktikum, dan kondisi PKL sebagai dasar Policy Brief.">SKMA</GlossaryTerm>{' '}
+            gelombang I dan II menjadi dasar rekomendasi tertulis kepada Direktorat Politeknik
+            Kelapa Sawit Citra Widya Edukasi.
           </p>
 
           {/* Survei SKMA */}
