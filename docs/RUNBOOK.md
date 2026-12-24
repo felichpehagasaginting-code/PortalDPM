@@ -42,7 +42,7 @@ Dokumen ini disiapkan untuk Dewan Inti, Badan TI & PDD, serta **minimal 2 admin 
 
 4. Buat akun `superadmin` pertama di D1 menggunakan hash PBKDF2-SHA256 (`src/lib/password.ts` — format `pbkdf2$<iterations>$<saltHex>$<hashHex>`):
    - Masukkan satu baris ke `admin_users` (`id`, `email`, `password_hash`, `created_at`).
-   - Masukkan baris pasangan ke `admin_profiles` (`user_id`, `display_name`, `role = 'superadmin'`, `scopes_json = '["jdih","legislasi","kpi","aspirasi","keuangan","kader"]'`, `is_active = 1`).
+   - Masukkan baris pasangan ke `admin_profiles` (`user_id`, `display_name`, `role = 'superadmin'`, `scopes = '["jdih","legislasi","kpi","aspirasi","keuangan","kader"]'`, `is_active = 1`).
    - Setelah berhasil login di `/admin/login`, tambahkan minimal 2 admin cadangan lewat `/admin/mahasiswa`.
 
 5. Build & deploy Cloudflare Workers:
