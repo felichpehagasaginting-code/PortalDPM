@@ -180,10 +180,19 @@ export default async function ProfilPage() {
               <div className="border-t border-[var(--garis)]">
                 <div className="list-row py-5">
                   <h3 className="disp text-[1.45rem]">Dewan Inti</h3>
-                  <p className="mt-2 max-w-[58ch] text-[var(--redam)]">
-                    Ketua Umum, Wakil Ketua Umum I ({meta.waketum1_name}, Angkatan{' '}
-                    {meta.waketum1_angkatan}, {meta.waketum1_prodi}), Wakil Ketua Umum II,
-                    Sekretaris Jenderal, dan Bendahara Umum.
+                  <ul className="mt-3 list-none space-y-2 p-0 text-[var(--redam)]">
+                    <li>
+                      <strong className="font-medium text-[var(--tinta)]">Wakil Ketua Umum I:</strong>{' '}
+                      {meta.waketum1_name} ({meta.waketum1_prodi}, Angkatan {meta.waketum1_angkatan})
+                    </li>
+                    <li>
+                      <strong className="font-medium text-[var(--tinta)]">Wakil Ketua Umum II:</strong>{' '}
+                      {meta.waketum2_name} ({meta.waketum2_prodi}, Angkatan {meta.waketum2_angkatan})
+                    </li>
+                  </ul>
+                  <p className="mt-3 max-w-[58ch] text-[0.9rem] text-[var(--redam)]">
+                    Ketua Komisi, Ketua Badan, Sekretaris Jenderal, Bendahara Umum, dan anggota
+                    akan diperbarui setelah proses open recruitment selesai.
                   </p>
                 </div>
 

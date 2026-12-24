@@ -2,9 +2,9 @@ import { eq } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import { schema } from '@/db';
 import { requireApiAdmin } from '@/lib/admin-api';
-import { DEFAULT_PORTAL_META } from '@/lib/data';
+import { DEFAULT_LEADERSHIP_PRIVATE, DEFAULT_PORTAL_META } from '@/lib/data';
 import { optionalHttpsDocumentUrlSchema } from '@/lib/validation-url';
-import type { PortalMeta } from '@/types/database';
+import type { LeadershipPrivateMeta, PortalMeta } from '@/types/database';
 
 export async function PATCH(request: Request) {
   const auth = await requireApiAdmin({ superadminOnly: true });
@@ -95,13 +95,19 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ meta: nextMeta });
   }
 
-  const body = (await request.json()) as Partial<PortalMeta>;
+  const body = (await request.json()) as Partial<PortalMeta> & {
+    waketum1_nim?: string;
+    waketum2_nim?: string;
+  };
   const nextMeta: PortalMeta = {
     ...currentMeta,
     periode: body.periode?.trim() || currentMeta.periode,
     waketum1_name: body.waketum1_name?.trim() || currentMeta.waketum1_name,
     waketum1_angkatan: body.waketum1_angkatan?.trim() || currentMeta.waketum1_angkatan,
     waketum1_prodi: body.waketum1_prodi?.trim() || currentMeta.waketum1_prodi,
+    waketum2_name: body.waketum2_name?.trim() || currentMeta.waketum2_name,
+    waketum2_angkatan: body.waketum2_angkatan?.trim() || currentMeta.waketum2_angkatan,
+    waketum2_prodi: body.waketum2_prodi?.trim() || currentMeta.waketum2_prodi,
     strict_nim_whitelist:
       typeof body.strict_nim_whitelist === 'boolean'
         ? body.strict_nim_whitelist
@@ -124,14 +130,61 @@ export async function PATCH(request: Request) {
       set: { valueJson: JSON.stringify(nextMeta), updatedAt: nowIso },
     });
 
+  let nextPrivateMeta: LeadershipPrivateMeta | undefined;
+  if (typeof body.waketum1_nim === 'string' || typeof body.waketum2_nim === 'string') {
+    const privRows = await auth.db
+      .select({ valueJson: schema.siteSettings.valueJson })
+      .from(schema.siteSettings)
+      .where(eq(schema.siteSettings.key, 'leadership_private'))
+      .limit(1);
+
+    let currentPriv: LeadershipPrivateMeta = DEFAULT_LEADERSHIP_PRIVATE;
+    if (privRows.length > 0) {
+      try {
+        currentPriv = {
+          ...DEFAULT_LEADERSHIP_PRIVATE,
+          ...(JSON.parse(privRows[0].valueJson) as Partial<LeadershipPrivateMeta>),
+        };
+      } catch {
+        currentPriv = DEFAULT_LEADERSHIP_PRIVATE;
+      }
+    }
+
+    nextPrivateMeta = {
+      waketum1_nim:
+        typeof body.waketum1_nim === 'string'
+          ? body.waketum1_nim.trim()
+          : currentPriv.waketum1_nim,
+      waketum2_nim:
+        typeof body.waketum2_nim === 'string'
+          ? body.waketum2_nim.trim()
+          : currentPriv.waketum2_nim,
+    };
+
+    await auth.db
+      .insert(schema.siteSettings)
+      .values({
+        key: 'leadership_private',
+        valueJson: JSON.stringify(nextPrivateMeta),
+        updatedAt: nowIso,
+      })
+      .onConflictDoUpdate({
+        target: schema.siteSettings.key,
+        set: { valueJson: JSON.stringify(nextPrivateMeta), updatedAt: nowIso },
+      });
+  }
+
   await auth.writeAuditLog({
     actorId: auth.session.userId,
     role: auth.session.profile.role,
     action: 'update_portal_meta',
     tableName: 'site_settings',
     rowId: 'portal_meta',
-    metadata: { strict_nim_whitelist: nextMeta.strict_nim_whitelist },
+    metadata: {
+      strict_nim_whitelist: nextMeta.strict_nim_whitelist,
+      updated_private_nim: Boolean(nextPrivateMeta),
+    },
   });
 
-  return NextResponse.json({ meta: nextMeta });
+  return NextResponse.json({ meta: nextMeta, privateMeta: nextPrivateMeta });
 }

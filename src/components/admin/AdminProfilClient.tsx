@@ -2,21 +2,33 @@
 
 import { useState } from 'react';
 import { useToast } from '@/components/ui/Toast';
-import type { FinancialReport, FinancialReportKind, KpiScore, PortalMeta } from '@/types/database';
+import type {
+  FinancialReport,
+  FinancialReportKind,
+  KpiScore,
+  LeadershipPrivateMeta,
+  PortalMeta,
+} from '@/types/database';
 
 export function AdminProfilClient({
   initialMeta,
+  initialPrivateMeta,
   initialKpis,
   initialReports,
   isSuperadmin,
 }: {
   initialMeta: PortalMeta;
+  initialPrivateMeta: LeadershipPrivateMeta | null;
   initialKpis: KpiScore[];
   initialReports: FinancialReport[];
   isSuperadmin: boolean;
 }) {
   const { showToast } = useToast();
   const [meta, setMeta] = useState(initialMeta);
+  const [privateMeta, setPrivateMeta] = useState<LeadershipPrivateMeta>({
+    waketum1_nim: initialPrivateMeta?.waketum1_nim ?? '',
+    waketum2_nim: initialPrivateMeta?.waketum2_nim ?? '',
+  });
   const [savingMeta, setSavingMeta] = useState(false);
 
   const [photoUrl, setPhotoUrl] = useState(initialMeta.profil_photo_url ?? '');
@@ -102,14 +114,23 @@ export function AdminProfilClient({
       const res = await fetch('/api/admin/settings', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(meta),
+        body: JSON.stringify({
+          ...meta,
+          waketum1_nim: privateMeta.waketum1_nim,
+          waketum2_nim: privateMeta.waketum2_nim,
+        }),
       });
-      const data = (await res.json()) as { meta?: PortalMeta; error?: string };
+      const data = (await res.json()) as {
+        meta?: PortalMeta;
+        privateMeta?: LeadershipPrivateMeta;
+        error?: string;
+      };
       if (!res.ok || !data.meta) {
         showToast(data.error ?? 'Gagal menyimpan pengaturan');
         return;
       }
       setMeta(data.meta);
+      if (data.privateMeta) setPrivateMeta(data.privateMeta);
       showToast('Pengaturan profil diperbarui');
     } finally {
       setSavingMeta(false);
@@ -237,40 +258,111 @@ export function AdminProfilClient({
               />
             </div>
 
-            <div>
-              <label htmlFor="meta-waketum1" className="mb-1.5 block text-[0.9rem] font-medium">
-                Nama Wakil Ketua Umum I
-              </label>
-              <input
-                id="meta-waketum1"
-                className="field-input"
-                value={meta.waketum1_name}
-                onChange={(e) => setMeta({ ...meta, waketum1_name: e.target.value })}
-              />
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-3 rounded-[10px] border border-[var(--garis)] bg-[var(--kertas)] p-4">
+              <p className="text-[0.88rem] font-semibold">Wakil Ketua Umum I</p>
               <div>
-                <label htmlFor="meta-angkatan" className="mb-1.5 block text-[0.9rem] font-medium">
-                  Angkatan Wakil Ketua Umum I
+                <label htmlFor="meta-waketum1" className="mb-1 block text-[0.85rem] font-medium">
+                  Nama lengkap
                 </label>
                 <input
-                  id="meta-angkatan"
+                  id="meta-waketum1"
                   className="field-input"
-                  value={meta.waketum1_angkatan}
-                  onChange={(e) => setMeta({ ...meta, waketum1_angkatan: e.target.value })}
+                  value={meta.waketum1_name}
+                  onChange={(e) => setMeta({ ...meta, waketum1_name: e.target.value })}
                 />
               </div>
-
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="meta-angkatan" className="mb-1 block text-[0.85rem] font-medium">
+                    Angkatan
+                  </label>
+                  <input
+                    id="meta-angkatan"
+                    className="field-input"
+                    value={meta.waketum1_angkatan}
+                    onChange={(e) => setMeta({ ...meta, waketum1_angkatan: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="meta-prodi" className="mb-1 block text-[0.85rem] font-medium">
+                    Program studi
+                  </label>
+                  <input
+                    id="meta-prodi"
+                    className="field-input"
+                    value={meta.waketum1_prodi}
+                    onChange={(e) => setMeta({ ...meta, waketum1_prodi: e.target.value })}
+                  />
+                </div>
+              </div>
               <div>
-                <label htmlFor="meta-prodi" className="mb-1.5 block text-[0.9rem] font-medium">
-                  Program studi
+                <label htmlFor="meta-waketum1-nim" className="mb-1 block text-[0.85rem] font-medium">
+                  NIM (privat, hanya superadmin)
                 </label>
                 <input
-                  id="meta-prodi"
+                  id="meta-waketum1-nim"
+                  inputMode="numeric"
+                  className="field-input tabular"
+                  value={privateMeta.waketum1_nim}
+                  onChange={(e) =>
+                    setPrivateMeta({ ...privateMeta, waketum1_nim: e.target.value })
+                  }
+                />
+              </div>
+            </div>
+
+            <div className="space-y-3 rounded-[10px] border border-[var(--garis)] bg-[var(--kertas)] p-4">
+              <p className="text-[0.88rem] font-semibold">Wakil Ketua Umum II</p>
+              <div>
+                <label htmlFor="meta-waketum2" className="mb-1 block text-[0.85rem] font-medium">
+                  Nama lengkap
+                </label>
+                <input
+                  id="meta-waketum2"
                   className="field-input"
-                  value={meta.waketum1_prodi}
-                  onChange={(e) => setMeta({ ...meta, waketum1_prodi: e.target.value })}
+                  value={meta.waketum2_name}
+                  onChange={(e) => setMeta({ ...meta, waketum2_name: e.target.value })}
+                />
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="meta-w2-angkatan"
+                    className="mb-1 block text-[0.85rem] font-medium"
+                  >
+                    Angkatan
+                  </label>
+                  <input
+                    id="meta-w2-angkatan"
+                    className="field-input"
+                    value={meta.waketum2_angkatan}
+                    onChange={(e) => setMeta({ ...meta, waketum2_angkatan: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="meta-w2-prodi" className="mb-1 block text-[0.85rem] font-medium">
+                    Program studi
+                  </label>
+                  <input
+                    id="meta-w2-prodi"
+                    className="field-input"
+                    value={meta.waketum2_prodi}
+                    onChange={(e) => setMeta({ ...meta, waketum2_prodi: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div>
+                <label htmlFor="meta-waketum2-nim" className="mb-1 block text-[0.85rem] font-medium">
+                  NIM (privat, hanya superadmin)
+                </label>
+                <input
+                  id="meta-waketum2-nim"
+                  inputMode="numeric"
+                  className="field-input tabular"
+                  value={privateMeta.waketum2_nim}
+                  onChange={(e) =>
+                    setPrivateMeta({ ...privateMeta, waketum2_nim: e.target.value })
+                  }
                 />
               </div>
             </div>

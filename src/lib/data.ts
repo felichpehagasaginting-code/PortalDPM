@@ -8,18 +8,32 @@ import {
   type OrmawaKpiItem,
 } from '@/lib/home-helpers';
 import { mapBill, mapEvent, mapKpiScore } from '@/lib/mappers';
-import type { Bill, EventItem, KpiScore, PortalMeta } from '@/types/database';
+import type {
+  Bill,
+  EventItem,
+  KpiScore,
+  LeadershipPrivateMeta,
+  PortalMeta,
+} from '@/types/database';
 
 export const DEFAULT_PORTAL_META: PortalMeta = {
   periode: '2027',
-  waketum1_name: 'Menyusul',
+  waketum1_name: 'Stiven Jhonatan Bangun',
   waketum1_angkatan: '2025',
-  waketum1_prodi: 'D3 Budidaya Perkebunan',
+  waketum1_prodi: 'Budidaya Perkebunan Kelapa Sawit',
+  waketum2_name: 'Muhammad Nazif Fathoni',
+  waketum2_angkatan: '2026',
+  waketum2_prodi: 'Teknologi Produksi Tanaman Perkebunan',
   profil_photo_url: null,
   profil_photo_caption: null,
   strict_nim_whitelist: true,
   next_meeting_title: null,
   next_meeting_date: null,
+};
+
+export const DEFAULT_LEADERSHIP_PRIVATE: LeadershipPrivateMeta = {
+  waketum1_nim: '',
+  waketum2_nim: '',
 };
 
 export interface HomeSummaryData {
@@ -60,9 +74,50 @@ export async function getPortalMeta(): Promise<PortalMeta> {
 
     if (rows.length === 0) return DEFAULT_PORTAL_META;
     const parsed = JSON.parse(rows[0].valueJson) as Partial<PortalMeta>;
-    return { ...DEFAULT_PORTAL_META, ...parsed };
+    return {
+      periode: parsed.periode ?? DEFAULT_PORTAL_META.periode,
+      waketum1_name: parsed.waketum1_name ?? DEFAULT_PORTAL_META.waketum1_name,
+      waketum1_angkatan: parsed.waketum1_angkatan ?? DEFAULT_PORTAL_META.waketum1_angkatan,
+      waketum1_prodi: parsed.waketum1_prodi ?? DEFAULT_PORTAL_META.waketum1_prodi,
+      waketum2_name: parsed.waketum2_name ?? DEFAULT_PORTAL_META.waketum2_name,
+      waketum2_angkatan: parsed.waketum2_angkatan ?? DEFAULT_PORTAL_META.waketum2_angkatan,
+      waketum2_prodi: parsed.waketum2_prodi ?? DEFAULT_PORTAL_META.waketum2_prodi,
+      profil_photo_url: parsed.profil_photo_url ?? DEFAULT_PORTAL_META.profil_photo_url,
+      profil_photo_caption: parsed.profil_photo_caption ?? DEFAULT_PORTAL_META.profil_photo_caption,
+      strict_nim_whitelist:
+        typeof parsed.strict_nim_whitelist === 'boolean'
+          ? parsed.strict_nim_whitelist
+          : DEFAULT_PORTAL_META.strict_nim_whitelist,
+      next_meeting_title: parsed.next_meeting_title ?? DEFAULT_PORTAL_META.next_meeting_title,
+      next_meeting_date: parsed.next_meeting_date ?? DEFAULT_PORTAL_META.next_meeting_date,
+    };
   } catch {
     return DEFAULT_PORTAL_META;
+  }
+}
+
+/**
+ * Only call behind a verified superadmin check. Never expose on public pages or non-superadmin APIs.
+ */
+export async function getLeadershipPrivateMeta(): Promise<LeadershipPrivateMeta> {
+  const db = await getDb();
+  if (!db) return DEFAULT_LEADERSHIP_PRIVATE;
+
+  try {
+    const rows = await db
+      .select({ valueJson: schema.siteSettings.valueJson })
+      .from(schema.siteSettings)
+      .where(eq(schema.siteSettings.key, 'leadership_private'))
+      .limit(1);
+
+    if (rows.length === 0) return DEFAULT_LEADERSHIP_PRIVATE;
+    const parsed = JSON.parse(rows[0].valueJson) as Partial<LeadershipPrivateMeta>;
+    return {
+      waketum1_nim: typeof parsed.waketum1_nim === 'string' ? parsed.waketum1_nim : '',
+      waketum2_nim: typeof parsed.waketum2_nim === 'string' ? parsed.waketum2_nim : '',
+    };
+  } catch {
+    return DEFAULT_LEADERSHIP_PRIVATE;
   }
 }
 

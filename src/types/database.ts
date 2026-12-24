@@ -21,11 +21,20 @@ export interface PortalMeta {
   waketum1_name: string;
   waketum1_angkatan: string;
   waketum1_prodi: string;
+  waketum2_name: string;
+  waketum2_angkatan: string;
+  waketum2_prodi: string;
   profil_photo_url: string | null;
   profil_photo_caption: string | null;
   strict_nim_whitelist: boolean;
   next_meeting_title: string | null;
   next_meeting_date: string | null;
+}
+
+/** Private superadmin-only metadata; never queried or serialized on public routes. */
+export interface LeadershipPrivateMeta {
+  waketum1_nim: string;
+  waketum2_nim: string;
 }
 
 export interface Regulation {

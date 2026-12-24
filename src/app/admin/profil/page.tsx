@@ -3,9 +3,9 @@ import { getDb, schema } from '@/db';
 import { AdminNav } from '@/components/admin/AdminNav';
 import { AdminProfilClient } from '@/components/admin/AdminProfilClient';
 import { canAccessScope, requireAdmin } from '@/lib/auth';
-import { getPortalMeta } from '@/lib/data';
+import { getLeadershipPrivateMeta, getPortalMeta } from '@/lib/data';
 import { mapFinancialReport, mapKpiScore } from '@/lib/mappers';
-import type { FinancialReport, KpiScore } from '@/types/database';
+import type { FinancialReport, KpiScore, LeadershipPrivateMeta } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,7 +25,11 @@ export default async function AdminProfilPage() {
     );
   }
 
-  const [meta, db] = await Promise.all([getPortalMeta(), getDb()]);
+  const [meta, db, privateMeta] = await Promise.all([
+    getPortalMeta(),
+    getDb(),
+    isSuper ? getLeadershipPrivateMeta() : Promise.resolve<LeadershipPrivateMeta | null>(null),
+  ]);
   let kpis: KpiScore[] = [];
   let reports: FinancialReport[] = [];
 
@@ -45,6 +49,7 @@ export default async function AdminProfilPage() {
         <h1 className="mb-8 text-[clamp(2rem,4vw,3rem)]">Kelola Profil, Foto DPM, KPI & Keuangan</h1>
         <AdminProfilClient
           initialMeta={meta}
+          initialPrivateMeta={privateMeta}
           initialKpis={kpis}
           initialReports={reports}
           isSuperadmin={isSuper}

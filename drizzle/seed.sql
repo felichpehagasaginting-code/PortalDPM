@@ -4,7 +4,7 @@
 INSERT OR IGNORE INTO site_settings (key, value, updated_at)
 VALUES (
   'portal_meta',
-  '{"periode":"2027","waketum1_name":"Menyusul","waketum1_angkatan":"2025","waketum1_prodi":"D3 Budidaya Perkebunan","profil_photo_url":null,"profil_photo_caption":null,"strict_nim_whitelist":true,"next_meeting_title":null,"next_meeting_date":null}',
+  '{"periode":"2027","waketum1_name":"Stiven Jhonatan Bangun","waketum1_angkatan":"2025","waketum1_prodi":"Budidaya Perkebunan Kelapa Sawit","waketum2_name":"Muhammad Nazif Fathoni","waketum2_angkatan":"2026","waketum2_prodi":"Teknologi Produksi Tanaman Perkebunan","profil_photo_url":null,"profil_photo_caption":null,"strict_nim_whitelist":true,"next_meeting_title":null,"next_meeting_date":null}',
   datetime('now')
 );
 
