@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl =
-    process.env.NEXT_PUBLIC_SITE_URL || 'https://portal-parlemen-chronicles.workers.dev';
+    process.env.NEXT_PUBLIC_SITE_URL || 'https://dpm-cwe.felichpehagasaginting.workers.dev';
   const staticRoutes = [
     '',
     '/profil',
