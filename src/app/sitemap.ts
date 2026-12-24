@@ -2,8 +2,11 @@ import { desc } from 'drizzle-orm';
 import type { MetadataRoute } from 'next';
 import { getDb, schema } from '@/db';
 
+export const dynamic = 'force-dynamic';
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://parlemenaksara.vercel.app';
+  const baseUrl =
+    process.env.NEXT_PUBLIC_SITE_URL || 'https://portal-parlemen-chronicles.workers.dev';
   const staticRoutes = [
     '',
     '/profil',
@@ -24,15 +27,19 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const db = await getDb();
   if (!db) return staticRoutes;
 
-  const rows = await db
-    .select({ id: schema.regulations.id, updatedAt: schema.regulations.updatedAt })
-    .from(schema.regulations)
-    .orderBy(desc(schema.regulations.enactedAt));
+  try {
+    const rows = await db
+      .select({ id: schema.regulations.id, updatedAt: schema.regulations.updatedAt })
+      .from(schema.regulations)
+      .orderBy(desc(schema.regulations.enactedAt));
 
-  const regRoutes = rows.map((r) => ({
-    url: `${baseUrl}/regulasi/${r.id}`,
-    lastModified: new Date(r.updatedAt),
-  }));
+    const regRoutes = rows.map((r) => ({
+      url: `${baseUrl}/regulasi/${r.id}`,
+      lastModified: new Date(r.updatedAt),
+    }));
 
-  return [...staticRoutes, ...regRoutes];
+    return [...staticRoutes, ...regRoutes];
+  } catch {
+    return staticRoutes;
+  }
 }
