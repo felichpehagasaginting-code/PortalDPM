@@ -1,6 +1,6 @@
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "dpm-cwe",
+	"name": "chronicles",
 	"main": ".open-next/worker.js",
 	"compatibility_date": "2026-12-01",
 	"compatibility_flags": [
@@ -13,7 +13,7 @@
 	"services": [
 		{
 			"binding": "WORKER_SELF_REFERENCE",
-			"service": "dpm-cwe"
+			"service": "chronicles"
 		}
 	],
 	"d1_databases": [
