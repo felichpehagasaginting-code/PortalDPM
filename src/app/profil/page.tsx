@@ -43,11 +43,12 @@ const MISI_LIST = [
 ] as const;
 
 const PAKTA_INTEGRITAS = [
-  'Menjalankan tugas legislasi, pengawasan, dan advokasi dengan menjunjung tinggi AD/ART serta peraturan perundang-undangan mahasiswa Poltek CWE.',
-  'Menjaga kerahasiaan identitas pelapor aspirasi dan tidak pernah membukanya kepada pihak terlapor maupun pihak yang tidak berwenang.',
-  'Menghindari konflik kepentingan dalam penilaian KPI, audit LPJ, maupun pembahasan rancangan peraturan mahasiswa.',
-  'Mempublikasikan setiap produk hukum dan risalah sidang di portal JDIH maksimal H+3 setelah pengesahan atau pelaksanaan sidang.',
-  'Siap diperiksa dan dijatuhi sanksi etik oleh Badan Kehormatan apabila terbukti melanggar kode etik maupun komitmen Pakta Integritas ini.',
+  'Kepatuhan pada Konstitusi dan Hukum Kemahasiswaan: menjunjung tinggi AD/ART Ormawa/KBM, UUD, Ketetapan DPM, Ketetapan Musma, dan Peraturan Pemira di Poltek CWE.',
+  'Mandat Transisi dan Regenerasi: mengikuti seluruh tahapan verifikasi, uji kelayakan, dan mekanisme lanjutan Pemira secara jujur, sportif, dan bertanggung jawab.',
+  'Pengawalan Tiga Tuntutan Reformasi Tata Kelola Kemahasiswaan: mengawal realisasi MoU ruang sekretariat Ormawa yang layak, penyederhanaan perizinan dan dispensasi akademik, serta skema rekognisi/penambahan nilai atau SKPI.',
+  'Integritas, Transparansi, dan Akuntabilitas: bebas KKN, menjaga aset, stempel, dan keuangan organisasi, serta menyampaikan laporan pertanggungjawaban secara terbuka.',
+  'Netralitas, Persatuan, dan Keterbukaan Aspirasi: mengutamakan kepentingan seluruh mahasiswa serta terbuka terhadap kritik dan pengawasan dari DPM, Panwaslu, dan KBM.',
+  'Sanksi Organisasi: siap menerima sanksi tegas sesuai AD/ART, Peraturan Pemira, dan Ketetapan Musma apabila terbukti melanggar Pakta Integritas ini.',
 ] as const;
 
 export default async function ProfilPage() {
@@ -181,6 +182,10 @@ export default async function ProfilPage() {
                 <div className="list-row py-5">
                   <h3 className="disp text-[1.45rem]">Dewan Inti</h3>
                   <ul className="mt-3 list-none space-y-2 p-0 text-[var(--redam)]">
+                    <li>
+                      <strong className="font-medium text-[var(--tinta)]">Ketua Umum:</strong>{' '}
+                      Felich Pehagasa Ginting (Teknologi Rekayasa Perangkat Lunak)
+                    </li>
                     <li>
                       <strong className="font-medium text-[var(--tinta)]">Wakil Ketua Umum I:</strong>{' '}
                       {meta.waketum1_name} ({meta.waketum1_prodi}, Angkatan {meta.waketum1_angkatan})

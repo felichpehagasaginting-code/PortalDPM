@@ -26,7 +26,9 @@ Dokumen ini disiapkan untuk Dewan Inti, Badan TI & PDD, serta **minimal 2 admin 
    pnpm exec wrangler login
    pnpm exec wrangler d1 create portal-dpm-db
    ```
-   Salin `database_id` hasil perintah di atas ke `wrangler.jsonc` (ganti `REPLACE_WITH_D1_DATABASE_ID`).
+   Salin `database_id` hasil perintah di atas ke `wrangler.jsonc`. Untuk produksi saat ini:
+   - Worker: **`chronicles`** (`https://chronicles.dpmcwe.workers.dev`)
+   - D1 Database: **`portal-dpm-db`** (`1424e18f-17de-49cb-8f9f-b6c0bca5e15f`, region `APAC-SIN`)
 
 2. Terapkan migrasi dan seed awal ke D1 remote (atau gunakan `--local` untuk uji lokal):
    ```powershell
@@ -46,14 +48,20 @@ Dokumen ini disiapkan untuk Dewan Inti, Badan TI & PDD, serta **minimal 2 admin 
    - Setelah berhasil login di `/admin/login`, tambahkan minimal 2 admin cadangan lewat `/admin/mahasiswa`.
 
 5. Build & deploy Cloudflare Workers:
-   - Di **Windows**, `opennextjs-cloudflare build` bisa gagal pada tahap symlink (`EPERM`). Jalankan `pnpm cf:build` / `pnpm cf:deploy` dari **WSL2** atau **GitHub Actions (`ubuntu-latest`)** (atau aktifkan Windows Developer Mode).
+   - Di **Windows**, `opennextjs-cloudflare build` bisa gagal pada tahap symlink (`EPERM`).
+   - Deploy produksi dijalankan lewat **GitHub Actions** ([`.github/workflows/deploy-cloudflare.yml`](../.github/workflows/deploy-cloudflare.yml)) di `ubuntu-latest` dengan 2 GitHub Repository Secrets:
+     - `CLOUDFLARE_API_TOKEN` (izin: *Workers Scripts Edit* & *D1 Edit*)
+     - `CLOUDFLARE_ACCOUNT_ID`
+   - Buka tab **Actions → Deploy Cloudflare Workers → Run workflow** untuk merilis versi baru.
 
-## 4. Backup & Keamanan
+## 4. Backup, Privasi & Keamanan
 
 - Backup berkala database D1:
   ```powershell
   pnpm exec wrangler d1 export portal-dpm-db --remote --output=backup-dpm.sql
   ```
+- **Privasi NIM pengurus:** NIM Wakil Ketua Umum I/II (dan pengurus lain bila ditambahkan) disimpan terpisah pada key `site_settings.leadership_private` yang hanya dibaca & diubah oleh `superadmin` melalui `/admin/profil`. **Jangan pernah** menaruh NIM mentah di `portal_meta`, `drizzle/seed.sql`, atau file publik di Git.
+- **Rotasi secret:** rotasi `CLOUDFLARE_API_TOKEN` jika pernah dibagikan atau terekspos di log/chat, lalu perbarui secret di GitHub Repository Secrets.
 - **Jangan pernah** membagikan `NIM_HASH_SECRET` atau `VAULT_ENCRYPTION_KEY` di repositori publik atau grup chat.
-- Pastikan minimal **2 orang berbeda angkatan** memegang akun `superadmin` dan akses akun Cloudflare sebelum periode PKL dimulai.
+- Pastikan minimal **2 orang berbeda angkatan** memegang akun `superadmin` dan akses akun Cloudflare + GitHub sebelum periode PKL dimulai.
 - Sebelum merotasi `NIM_HASH_SECRET`, ingat bahwa seluruh `nim_hash` pada `active_students` perlu diimpor ulang agar pencocokan tetap konsisten.

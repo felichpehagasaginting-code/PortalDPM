@@ -74,3 +74,20 @@ VALUES
     4,
     datetime('now')
   );
+
+-- Official Policy Brief from Musyawarah Mahasiswa (approved & signed by Direktur Utama)
+INSERT OR IGNORE INTO policy_briefs (
+  id, title, topic, recommendation_summary, directorate_status, directorate_note,
+  pdf_url, published_at, created_at
+)
+VALUES (
+  'pb-musma-2026-001',
+  'Policy Brief 001/PB/DPM-CWE/XII/2026 — Solusi Struktural atas Kekosongan Kepemimpinan Ormawa dan Tiga Tuntutan Reformasi Tata Kelola Kemahasiswaan',
+  'Tata Kelola Ormawa & Regenerasi',
+  'Tiga rekomendasi utama Musyawarah Mahasiswa (23 Desember 2026): (1) SK alokasi ruang sekretariat Ormawa yang layak dan permanen; (2) Surat Edaran Pimpinan Kampus untuk penyederhanaan perizinan kegiatan dan dispensasi akademik; (3) pedoman rekognisi nilai, poin SKPI, atau konversi SKS bagi pengurus aktif Ormawa.',
+  'diakomodasi',
+  'Disetujui dan ditandatangani oleh Direktur Utama berdasarkan hasil Musyawarah Mahasiswa 23 Desember 2026.',
+  NULL,
+  '2026-12-23',
+  datetime('now')
+);

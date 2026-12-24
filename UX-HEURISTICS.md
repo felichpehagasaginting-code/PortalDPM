@@ -1,6 +1,6 @@
 # UX-HEURISTICS.md — Penerapan 10 Heuristik Nielsen
 
-Dokumen ini mencatat bagaimana 10 heuristik usability Nielsen diadaptasi ke Portal Parlemen Aksara tanpa melanggar DESIGN.md v2.0. Fokusnya bukan menambah dekorasi, tetapi mengurangi tebakan, memperjelas status, dan memberi jalan keluar saat pengguna tersesat atau gagal.
+Dokumen ini mencatat bagaimana 10 heuristik usability Nielsen diadaptasi ke Portal Parlemen Chronicles tanpa melanggar DESIGN.md. Fokusnya bukan menambah dekorasi, tetapi mengurangi tebakan, memperjelas status, dan memberi jalan keluar saat pengguna tersesat atau gagal.
 
 ## Ringkasan penerapan
 

@@ -32,7 +32,7 @@ Dokumen ini dibaca oleh developer dan AI coding agent. Kalau ada konflik antara 
 ## 1. Prinsip
 
 1. **Satu momen memorable.** Beranda adalah cerita yang di-scroll. Halaman lain (regulasi, aspirasi, rapor) sengaja tenang dan cepat.
-2. **Huruf adalah visual utamanya.** Nama "Aksara" berarti tulisan. Hero-nya tulisan raksasa, bukan foto stok atau ilustrasi 3D.
+2. **Huruf adalah visual utamanya.** Nama "Chronicles" merepresentasikan catatan terbuka suara mahasiswa. Hero menampilkan tipografi botani `Chronicles` (Playfair Display 600 dengan animasi ketik lembut, bunga poppy, dan kupu-kupu) di atas palet hangat **Linen (`#F1EBE0`) + Field (`#22301F`) + Poppy (`#D9472B` / `#A8341F`)**.
 3. **Gerak punya alasan.** Setiap animasi harus menunjukkan sesuatu: urutan, progres, atau perubahan. Kalau cuma pemanis, buang.
 4. **Minimalis, bukan kosong.** Maksimal 3 warna yang terlihat dalam satu layar. Tidak ada bayangan, gradien, glassmorphism, atau blob.
 5. **Tetap bisa dipakai di sinyal jelek.** Mahasiswa PKL di kebun memakai 2G/3G. Semua konten terbaca tanpa JS dan tanpa animasi.
@@ -253,7 +253,7 @@ Hanya **tiga** section yang di-pin. Sisanya mengalir biasa.
  │  DPM Politeknik Kelapa Sawit Citra Widya Edukasi    │
  │                                                     │
  │  Parlemen                        ╱╲  pelepah sawit  │
- │  Aksara_                        ╱  ╲ (garis, SVG)   │
+ │  Chronicles (typing botani + poppy & kupu-kupu)     │
  │                                                     │
  │  Aturan kampus yang tertulis,    [Cari regulasi]    │
  │  terbuka, dan bisa dicek.        [Sampaikan aspirasi]│
@@ -288,7 +288,7 @@ Garis tipis 2px di tepi atas layar menunjukkan progres scroll (`--buah`). Ini sa
 
 ### 6.1 Hero
 
-- Satu urutan masuk saat halaman dimuat, tidak lebih: baris "Parlemen" dan "Aksara" naik dari mask (pola Baris naik), lalu garis bawah SVG tipis di bawah "Aksara" tergambar (`stroke-dashoffset`), lalu paragraf dan tombol muncul, lalu empat angka. Total di bawah 1.6 detik.
+- Hero memakai kanvas botani `Chronicles` (ketik lembut → tahan 8 detik dengan kupu-kupu otomatis setiap 2 detik → hapus lembut → ulang), dilengkapi fallback statis saat `prefers-reduced-motion` aktif.
 - Pelepah sawit berupa satu SVG garis (di bawah 4 KB) di belakang teks. Saat scroll, pelepah bergerak lebih lambat dari teks (`data-speed="0.8"`), teks naik sedikit lebih cepat. Itulah parallax hero.
 - Empat angka: regulasi aktif di JDIH, RUU yang sudah disahkan dari target 4, persentase aspirasi dibalas dalam 48 jam, rata-rata skor KPI. Jika data belum ada, tampilkan "Belum ada data". **Jangan memalsukan angka.**
 - Tidak ada foto di hero.
@@ -345,8 +345,8 @@ Ini memang urutan, jadi penomoran 1–5 boleh dipakai.
 ### 6.8 Footer
 
 - Footer terungkap: konten di atasnya bergeser naik seperti tirai (`position: sticky; bottom: 0` pada footer, z-index di bawah).
-- Wordmark "Parlemen Aksara" sebesar lebar layar di bagian bawah, naik sedikit dengan parallax.
-- Isi: email, Instagram, alamat sekretariat, hashtag #ParlemenAksara #VokasiBerdaulat #KawalDenganData, status layanan ("Helpdesk aktif, balasan awal maksimal 2×24 jam").
+- Wordmark "Chronicles" statis dengan aksen botani di bagian bawah.
+- Isi: email, Instagram, alamat sekretariat, hashtag `#ParlemenChronicles` `#VokasiBerdaulat` `#KawalDenganData`, status layanan ("Helpdesk aktif, balasan awal maksimal 2×24 jam").
 
 ---
 

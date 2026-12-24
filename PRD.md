@@ -77,16 +77,16 @@ Prioritas desain: mahasiswa kampus dan mahasiswa PKL. Yang lain mengikuti.
 
 ### Beranda
 
-- **F1.1** Hero dengan identitas Parlemen Aksara 2026–2027 dan dua aksi: "Cari regulasi" dan "Sampaikan aspirasi".
+- **F1.1** Hero dengan identitas Parlemen Chronicles periode 2027 dan aksi: "Cari regulasi", "Sampaikan aspirasi", dan "Studio Chronicles".
 - **F1.2** Empat angka dari database: jumlah regulasi aktif, RUU disahkan dari target 4, persentase aspirasi dibalas ≤ 48 jam, rata-rata skor KPI. Jika data kosong tampilkan "Belum ada data".
 - **F1.3** Sorotan: RUU yang sedang uji publik (dengan sisa hari), tiga dokumen terbaru, jadwal sidang terdekat.
 - **F1.4** Pengalaman scroll sesuai DESIGN.md Bagian 6: manifesto (pin), lima misi (pin + horizontal), alur legislasi (pin), struktur, CTA aspirasi, footer terungkap.
 
 ### Profil
 
-- **F2.1** Filosofi Aksara, visi, lima misi, empat nilai perjuangan.
-- **F2.2** Struktur: Dewan Inti, tiga komisi, dan **Badan Kehormatan** yang terdiri dari tiga badan kelengkapan (**Badan TI & PDD**, **Badan PSDO**, dan **Badan Kestari**).
-- **F2.3** Lima butir Pakta Integritas, alamat sekretariat (Gedung Kemahasiswaan, Jl. Gapura No. 8, Cibitung, Bekasi), email `dpmpoltekcwe@gmail.com`, Instagram `@dpm.poltekcwe`.
+- **F2.1** Filosofi Chronicles, visi, lima misi, empat nilai perjuangan.
+- **F2.2** Struktur: Dewan Inti (Ketua Umum, Waketum I, Waketum II — tanpa menampilkan NIM di publik; Ketua Komisi/Badan/anggota menyusul pasca *open recruitment*), tiga komisi, dan **Badan Kehormatan** yang terdiri dari tiga badan kelengkapan (**Badan TI & PDD**, **Badan PSDO**, dan **Badan Kestari**).
+- **F2.3** Enam butir Pakta Integritas resmi (termasuk pengawalan Tiga Tuntutan Reformasi Tata Kelola Kemahasiswaan hasil Musma 23 Desember 2026), alamat sekretariat (Jl. Gapura No. 8, Kp. Rawa Banteng, Cibuntu, Bekasi, Jawa Barat 17520), email `dpmpoltekcwe@gmail.com`, Instagram `@dpm.poltekcwe`.
 
 ### Regulasi (JDIH)
 
@@ -152,8 +152,9 @@ Seluruh spesifikasi visual dan motion ada di **DESIGN.md**. Ringkasan yang mengi
 | Framework | Next.js (App Router) + TypeScript | Halaman statis cepat, satu repo untuk web dan admin |
 | Gaya | Tailwind CSS dengan token dari DESIGN.md | Token warna dan huruf didefinisikan sekali |
 | Animasi | `gsap` (+ ScrollTrigger) dan `lenis`, dimuat dinamis | Hanya di Beranda dan Profil |
-| Database, auth, file | Supabase (Postgres + RLS + Storage) | Satu layanan, tanpa server sendiri |
-| Hosting | Vercel | Edge cache untuk halaman statis |
+| Database & auth | Cloudflare D1 (SQLite) + Drizzle ORM + session cookie PBKDF2-SHA256 | Gratis tanpa auto-pause, tanpa Supabase & tanpa R2 |
+| File dokumen | Google Drive resmi DPM (tautan `https://`) + foto aspirasi privat sebagai `BLOB` D1 (≤ 1,5 MB) | Tanpa kartu kredit / tanpa R2 |
+| Hosting | Cloudflare Workers (`chronicles`) via OpenNext + GitHub Actions | Edge global, gratis 100.000 request/hari |
 
 Firebase tidak dipakai agar admin cadangan hanya perlu mempelajari satu sistem. SmartPemira tetap sistem terpisah.
 
@@ -231,6 +232,6 @@ Saya menemukan beberapa ketidakkonsistenan di PDF Grand Design yang akan muncul 
 ## 11. Pertanyaan terbuka
 
 1. Apakah ada foto asli DPM (sidang, RKD, kegiatan) yang boleh dipakai di Profil? Jika tidak, Profil tampil tanpa foto.
-2. Siapa pemegang domain dan akun Vercel/Supabase agar tidak bergantung pada satu orang?
+2. Siapa pemegang domain dan akun Cloudflare/GitHub (minimal 2 admin cadangan lintas angkatan) agar tidak bergantung pada satu orang?
 3. Daftar NIM mahasiswa aktif untuk validasi diperoleh dari siapa, dan seberapa sering diperbarui?
 4. Apakah angka target (misalnya 4 RUU) dipakai sebagai penyebut di hero sebelum ada RUU yang disahkan?

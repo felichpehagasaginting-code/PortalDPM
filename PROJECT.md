@@ -8,6 +8,7 @@ Stack dan versi (dari lockfile, jangan nebak):
 - Database: Cloudflare D1 (SQLite) + `drizzle-orm` `0.45.4` + `drizzle-kit` `0.31.11` (migrasi di `drizzle/migrations/`, seed di `drizzle/seed.sql`) — **tanpa Supabase dan tanpa R2**
 - Validasi & test: Zod `^4.6.7`, Vitest `^5.1.2`, Playwright `1.66.1`, ESLint `10.17.0`
 - Target deploy: Cloudflare Workers Free Tier via `@opennextjs/cloudflare` `1.21.2` + `wrangler` `4.177.0` (`wrangler.jsonc`, `open-next.config.ts`, flag `nodejs_compat`, `images.unoptimized: true`)
+- Produksi live: **`https://chronicles.dpmcwe.workers.dev`** (Worker: `chronicles`, D1: `portal-dpm-db` / `1424e18f-17de-49cb-8f9f-b6c0bca5e15f` `APAC-SIN`, deploy via `.github/workflows/deploy-cloudflare.yml`)
 Command: install=`pnpm install` | dev=`pnpm dev` | lint=`pnpm lint` | typecheck=`pnpm typecheck` | test=`pnpm test` (E2E: `pnpm test:e2e`) | build=`pnpm build` (budget: `pnpm check:budget`, Cloudflare: `pnpm cf:build`)
 Struktur folder penting:
 - `src/app/` — route publik (`/`, `/profil`, `/regulasi`, `/aspirasi`, `/rapor`, `/riset`, `/agenda`, `/bantuan`, `/studio`), `/admin/*`, dan `/api/*`
@@ -16,7 +17,7 @@ Struktur folder penting:
 - `src/lib/` — auth/session cookie D1 (`auth.ts`, `password.ts`, `admin-api.ts`, `audit.ts`), crypto (`crypto.ts`), rate-limit D1 (`rate-limit.ts`), validasi Zod & URL (`validation.ts`, `validation-url.ts`), mappers (`mappers.ts`), query tiket (`queries/tickets.ts`), botanical engine (`src/lib/botanical/{palettes,engine,export}.ts`), unit test (`__tests__/core.test.ts`)
 - `src/proxy.ts` — cek keberadaan cookie `pc_admin_session` di `/admin/:path*` (validasi penuh tetap di `requireAdmin()`)
 - `drizzle/` — migrasi SQLite (`migrations/0000_*.sql`) dan seed baseline (`seed.sql`)
-- `docs/RUNBOOK.md`, `docs/spec-d1.md`, `DESIGN.md`, `PRD.md`, `UX-HEURISTICS.md`
+- `README.md`, `docs/RUNBOOK.md`, `docs/pakta-integritas-draf.md`, `docs/policy-brief-musma-2026.md`, `docs/spec-d1.md`, `DESIGN.md`, `PRD.md`, `UX-HEURISTICS.md`
 Konvensi kode (pola yang udah ada, contoh error handling):
 - Komponen UI & komentar Bahasa Indonesia; identifier kode Bahasa Inggris.
 - Auth admin pakai cookie `pc_admin_session` (`HttpOnly; SameSite=Lax; Secure` di produksi) + SHA-256 hash di `admin_sessions` + password PBKDF2-SHA256 (Web Crypto, 100k iterasi). Otorisasi wajib dicek eksplisit via `requireAdmin()` / `requireApiAdmin()`.
@@ -31,6 +32,6 @@ Jangan disentuh (salin juga ke JANGAN.md):
 Standar desain project ini (one-liner, rujuk kit-ui): Palet Linen (`#F1EBE0`) + Field (`#22301F`) + Poppy (`#D9472B` / `#A8341F`) + Warm Ink (`#1E1B18`), tipografi hangat (`Bricolage Grotesque`, `Plus Jakarta Sans`, `Playfair Display` 600 khusus wordmark `Chronicles` & `/studio`), tanpa gradien/shadow berat, mengikuti `UX-HEURISTICS.md`.
 Risiko security spesifik project ini (input mana, data apa, siapa user-nya):
 - Form publik tanpa login (`/api/aspirations`, `/api/consultations`, `/api/selegtif`, `/api/admin/login`) rawan spam -> wajib rate limit D1 (`cf-connecting-ip`), validasi Zod, dan validasi MIME/ukuran lampiran foto (`<= 1.5 MB`).
-- Data sensitif `reporter_vault` (NIM terenkripsi AES-256-GCM) dan `NIM_HASH_SECRET` / `VAULT_ENCRYPTION_KEY` -> hanya server-side, akses vault wajib alasan & tercatat di audit log.
+- Data sensitif `reporter_vault` (NIM terenkripsi AES-256-GCM), `site_settings.leadership_private` (NIM pengurus khusus `superadmin`), dan `NIM_HASH_SECRET` / `VAULT_ENCRYPTION_KEY` -> hanya server-side, akses vault wajib alasan & tercatat di audit log, nol NIM mentah di git.
 - Tautan eksternal dokumen admin (`pdfUrl`, `academicPaperUrl`, `draftUrl`, `photoUrl`) -> wajib skema `https://` (`httpsDocumentUrlSchema` / `optionalHttpsDocumentUrlSchema`).
 - User admin (`superadmin`, `editor` per scope, `bk_viewer`) -> wajib cek session & scope eksplisit di setiap route admin (pengganti RLS).
