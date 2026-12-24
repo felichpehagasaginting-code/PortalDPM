@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { getDb } from '@/db';
+import { trackAspirationByCode } from '@/lib/queries/tickets';
 import { ticketCodeSchema } from '@/lib/validation';
-import type { AspirationTrackingResult } from '@/types/database';
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -15,34 +15,29 @@ export async function GET(request: Request) {
     );
   }
 
-  const supabase = await createServerSupabaseClient();
-  if (!supabase) {
+  const db = await getDb();
+  if (!db) {
     return NextResponse.json(
-      { error: 'Pelacak tiket belum terhubung ke database.' },
+      { error: 'Pelacak tiket belum terhubung ke database Cloudflare D1.' },
       { status: 503 },
     );
   }
 
-  const { data, error } = await supabase.rpc('track_aspiration', {
-    p_ticket_code: parsed.data,
-  });
-
-  if (error) {
+  try {
+    const ticket = await trackAspirationByCode(db, parsed.data);
+    if (!ticket) {
+      return NextResponse.json(
+        {
+          error: `Tiket ${parsed.data} tidak ditemukan. Periksa kembali penulisan kode tiket.`,
+        },
+        { status: 404 },
+      );
+    }
+    return NextResponse.json({ ticket });
+  } catch {
     return NextResponse.json(
       { error: 'Gagal memeriksa status tiket. Coba lagi nanti.' },
       { status: 500 },
     );
   }
-
-  const rows = (data ?? []) as AspirationTrackingResult[];
-  if (rows.length === 0) {
-    return NextResponse.json(
-      {
-        error: `Tiket ${parsed.data} tidak ditemukan. Periksa kembali penulisan kode tiket.`,
-      },
-      { status: 404 },
-    );
-  }
-
-  return NextResponse.json({ ticket: rows[0] });
 }

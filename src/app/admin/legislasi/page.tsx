@@ -1,31 +1,37 @@
+import { asc, desc } from 'drizzle-orm';
+import { getDb, schema } from '@/db';
 import { AdminNav } from '@/components/admin/AdminNav';
 import { AdminLegislasiClient } from '@/components/admin/AdminLegislasiClient';
 import { requireAdmin } from '@/lib/auth';
-import { createAdminSupabaseClient } from '@/lib/supabase/admin';
+import { mapBill, mapConsultation } from '@/lib/mappers';
 import type { Bill, Consultation, Regulation } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminLegislasiPage() {
   const session = await requireAdmin({ scope: 'legislasi' });
-  const adminDb = createAdminSupabaseClient();
+  const db = await getDb();
 
   let bills: Bill[] = [];
   let consultations: Consultation[] = [];
   let regulations: Pick<Regulation, 'id' | 'doc_number' | 'title'>[] = [];
 
-  if (adminDb) {
-    const [bRes, cRes, rRes] = await Promise.all([
-      adminDb.from('bills').select('*').order('sort_order', { ascending: true }),
-      adminDb.from('consultations').select('*').order('created_at', { ascending: false }).limit(200),
-      adminDb
-        .from('regulations')
-        .select('id, doc_number, title')
-        .order('enacted_at', { ascending: false }),
+  if (db) {
+    const [bRows, cRows, rRows] = await Promise.all([
+      db.select().from(schema.bills).orderBy(asc(schema.bills.sortOrder)),
+      db.select().from(schema.consultations).orderBy(desc(schema.consultations.createdAt)).limit(200),
+      db
+        .select({
+          id: schema.regulations.id,
+          doc_number: schema.regulations.docNumber,
+          title: schema.regulations.title,
+        })
+        .from(schema.regulations)
+        .orderBy(desc(schema.regulations.enactedAt)),
     ]);
-    bills = (bRes.data ?? []) as Bill[];
-    consultations = (cRes.data ?? []) as Consultation[];
-    regulations = (rRes.data ?? []) as Pick<Regulation, 'id' | 'doc_number' | 'title'>[];
+    bills = bRows.map(mapBill);
+    consultations = cRows.map(mapConsultation);
+    regulations = rRows;
   }
 
   return (

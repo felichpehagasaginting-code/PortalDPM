@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { createClient } from '@/lib/supabase/client';
 import type { AdminProfile } from '@/types/database';
 
 export function AdminNav({
@@ -33,8 +32,7 @@ export function AdminNav({
 
   async function handleSignOut() {
     try {
-      const supabase = createClient();
-      await supabase.auth.signOut();
+      await fetch('/api/admin/logout', { method: 'POST' });
     } catch {
       // Ignore
     }
@@ -48,7 +46,7 @@ export function AdminNav({
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <Link href="/admin" className="disp text-[1.25rem] font-bold no-underline">
-              Panel Admin Parlemen Aksara
+              Panel Admin Parlemen Chronicles
             </Link>
             <p className="text-[0.85rem] text-[var(--redam)]">
               {profile.display_name} ({email}) — Peran: {profile.role}

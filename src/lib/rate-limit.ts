@@ -1,5 +1,5 @@
-import crypto from 'node:crypto';
-import { createAdminSupabaseClient } from '@/lib/supabase/admin';
+import { getD1Binding } from '@/db';
+import { sha256Hex } from '@/lib/password';
 
 export interface RateLimitResult {
   allowed: boolean;
@@ -8,6 +8,10 @@ export interface RateLimitResult {
 }
 
 export function getClientIp(headers: Headers): string {
+  const cfIp = headers.get('cf-connecting-ip')?.trim();
+  if (cfIp) {
+    return cfIp;
+  }
   const forwarded = headers.get('x-forwarded-for');
   if (forwarded) {
     return forwarded.split(',')[0].trim();
@@ -21,36 +25,41 @@ export async function checkRateLimit(
   maxRequests: number,
   windowSeconds: number,
 ): Promise<RateLimitResult> {
-  const admin = createAdminSupabaseClient();
-  if (!admin) {
-    return {
-      allowed: true,
-      remaining: maxRequests,
-      resetAt: new Date(Date.now() + windowSeconds * 1000).toISOString(),
-    };
+  const nowMs = Date.now();
+  const fallbackReset = new Date(nowMs + windowSeconds * 1000).toISOString();
+
+  const d1 = await getD1Binding();
+  if (!d1) {
+    return { allowed: true, remaining: maxRequests, resetAt: fallbackReset };
   }
 
-  const ipHash = crypto.createHash('sha256').update(ip).digest('hex').slice(0, 24);
-  const key = `${route}:${ipHash}`;
+  try {
+    const ipHash = (await sha256Hex(ip)).slice(0, 24);
+    const key = `${route}:${ipHash}`;
+    const nowIso = new Date(nowMs).toISOString();
 
-  const { data, error } = await admin.rpc('consume_rate_limit', {
-    p_key: key,
-    p_max: maxRequests,
-    p_window_seconds: windowSeconds,
-  });
+    const row = await d1
+      .prepare(
+        `INSERT INTO rate_limits (key, count, reset_at)
+         VALUES (?1, 1, ?2)
+         ON CONFLICT(key) DO UPDATE SET
+           count = CASE WHEN reset_at <= ?3 THEN 1 ELSE count + 1 END,
+           reset_at = CASE WHEN reset_at <= ?3 THEN ?2 ELSE reset_at END
+         RETURNING count, reset_at`,
+      )
+      .bind(key, fallbackReset, nowIso)
+      .first<{ count: number; reset_at: string }>();
 
-  if (error || !Array.isArray(data) || data.length === 0) {
+    if (!row) {
+      return { allowed: true, remaining: maxRequests, resetAt: fallbackReset };
+    }
+    const count = Number(row.count ?? 1);
     return {
-      allowed: true,
-      remaining: maxRequests,
-      resetAt: new Date(Date.now() + windowSeconds * 1000).toISOString(),
+      allowed: count <= maxRequests,
+      remaining: Math.max(0, maxRequests - count),
+      resetAt: row.reset_at,
     };
+  } catch {
+    return { allowed: true, remaining: maxRequests, resetAt: fallbackReset };
   }
-
-  const row = data[0] as { allowed: boolean; remaining: number; reset_at: string };
-  return {
-    allowed: Boolean(row.allowed),
-    remaining: Number(row.remaining ?? 0),
-    resetAt: row.reset_at,
-  };
 }

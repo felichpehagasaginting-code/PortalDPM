@@ -1,16 +1,24 @@
 @import "tailwindcss";
 
 :root {
-  --kertas: #EEF1EB;
-  --tinta: #14211A;
-  --pelepah: #0F3B2A;
-  --buah: #E8541A;
-  --redam: #5B6A61;
-  --garis: #D3D9CE;
-  --lembar: #F8F9F5;
-  --buah-teks: #B83E0C;
-  --lulus: #1E7A4A;
-  --gagal: #A32A2A;
+  --kertas: #F1EBE0;
+  --tinta: #1E1B18;
+  --pelepah: #22301F;
+  --buah: #D9472B;
+  --redam: #554E45;
+  --garis: #D7CEC0;
+  --lembar: #FBF7F0;
+  --buah-teks: #A8341F;
+  --lulus: #2D6A4F;
+  --gagal: #9B2C2C;
+  --butter: #F1EBE0;
+  --butter-tinta: #1E1B18;
+  --butter-poppy: #D9472B;
+  --butter-poppy-teks: #A8341F;
+  --butter-daun: #5E6B4E;
+  --butter-garis: #D7CEC0;
+  --butter-redam: #554E45;
+  --butter-line: #FFD3C2;
   --dur-mikro: 150ms;
   --dur-ui: 250ms;
   --dur-reveal: 0.8s;
@@ -68,6 +76,11 @@ a {
 
 .tabular {
   font-variant-numeric: tabular-nums;
+}
+
+.font-serif-brand {
+  font-family: var(--font-serif), Georgia, serif;
+  font-weight: 600;
 }
 
 /* Skip link */
@@ -167,6 +180,65 @@ a {
 .btn-s:hover:not(:disabled) {
   background-color: var(--tinta);
   color: var(--kertas);
+}
+
+.btn-butter-p {
+  background-color: var(--butter-tinta);
+  color: var(--butter);
+  border-color: var(--butter-tinta);
+}
+
+.btn-butter-p:hover:not(:disabled) {
+  background-color: var(--pelepah);
+  border-color: var(--pelepah);
+  color: #F6F1E6;
+}
+
+.btn-butter-a {
+  background-color: var(--butter-poppy-teks);
+  color: #F6F1E6;
+  border-color: var(--butter-poppy-teks);
+}
+
+.btn-butter-a:hover:not(:disabled) {
+  background-color: var(--butter-tinta);
+  border-color: var(--butter-tinta);
+  color: var(--butter);
+}
+
+.btn-butter-s {
+  background-color: transparent;
+  color: var(--butter-tinta);
+  border-color: var(--butter-tinta);
+}
+
+.btn-butter-s:hover:not(:disabled) {
+  background-color: var(--butter-tinta);
+  color: var(--butter);
+}
+
+.btn-cream-s {
+  background-color: transparent;
+  color: #F6F1E6;
+  border-color: #F6F1E6;
+}
+
+.btn-cream-s:hover:not(:disabled) {
+  background-color: #F6F1E6;
+  color: var(--butter-poppy-teks);
+}
+
+@media (min-width: 1024px) {
+  .menu-toggle {
+    display: none;
+  }
+}
+
+@media (max-width: 639px) {
+  .site-header .btn {
+    padding: 0 12px;
+    font-size: 0.875rem;
+  }
 }
 
 .link-u {
@@ -270,7 +342,7 @@ a {
   display: block;
 }
 
-/* Beranda specific structure & motion defaults */
+/* Beranda specific structure & motion defaults — Linen + Field */
 .home-body-bg {
   background-color: var(--pelepah);
 }
@@ -295,6 +367,24 @@ a {
   background-color: var(--kertas);
   border-bottom: 1px solid var(--garis);
   transition: transform var(--dur-ui) var(--ease-keluar);
+}
+
+.site-header.is-butter {
+  background-color: var(--butter);
+  border-bottom-color: var(--butter-garis);
+  color: var(--butter-tinta);
+}
+
+.site-header.is-butter .btn-a {
+  background-color: var(--butter-poppy-teks);
+  border-color: var(--butter-poppy-teks);
+  color: #FFFDF8;
+}
+
+.site-header.is-butter .btn-a:hover:not(:disabled) {
+  background-color: var(--butter-tinta);
+  border-color: var(--butter-tinta);
+  color: var(--butter);
 }
 
 .site-header.is-fixed {

@@ -1,8 +1,10 @@
+import { asc, desc } from 'drizzle-orm';
+import { getDb, schema } from '@/db';
 import { AdminNav } from '@/components/admin/AdminNav';
 import { AdminAgendaClient } from '@/components/admin/AdminAgendaClient';
 import { canAccessScope, requireAdmin } from '@/lib/auth';
 import { decryptVaultValue } from '@/lib/crypto';
-import { createAdminSupabaseClient } from '@/lib/supabase/admin';
+import { mapEvent, mapSelegtif } from '@/lib/mappers';
 import type { EventItem, SelegtifRegistration } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
@@ -20,7 +22,7 @@ export default async function AdminAgendaPage() {
     );
   }
 
-  const adminDb = createAdminSupabaseClient();
+  const db = await getDb();
   let events: EventItem[] = [];
   let participants: Array<{
     id: string;
@@ -32,19 +34,19 @@ export default async function AdminAgendaPage() {
     created_at: string;
   }> = [];
 
-  if (adminDb) {
-    const [evRes, selRes] = await Promise.all([
-      adminDb.from('events').select('*').order('event_date', { ascending: true }),
+  if (db) {
+    const [evRows, selRows] = await Promise.all([
+      db.select().from(schema.events).orderBy(asc(schema.events.eventDate)),
       canAccessScope(session.profile, 'kader')
-        ? adminDb
-            .from('selegtif_registrations')
-            .select('*')
-            .order('created_at', { ascending: false })
-        : Promise.resolve({ data: [] }),
+        ? db
+            .select()
+            .from(schema.selegtifRegistrations)
+            .orderBy(desc(schema.selegtifRegistrations.createdAt))
+        : Promise.resolve([]),
     ]);
 
-    events = (evRes.data ?? []) as EventItem[];
-    const rawParticipants = (selRes.data ?? []) as SelegtifRegistration[];
+    events = evRows.map(mapEvent);
+    const rawParticipants = selRows.map(mapSelegtif);
     participants = rawParticipants.map((p) => {
       let decodedName = 'Peserta terenkripsi';
       try {

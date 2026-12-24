@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
+import { getDb } from '@/db';
 import { canAccessScope, getCurrentAdmin } from '@/lib/auth';
 import { writeAuditLog } from '@/lib/audit';
-import { createAdminSupabaseClient } from '@/lib/supabase/admin';
 import type { AdminScope } from '@/types/database';
 
 export async function requireApiAdmin(options?: {
@@ -16,7 +16,10 @@ export async function requireApiAdmin(options?: {
   }
   if (options?.superadminOnly && session.profile.role !== 'superadmin') {
     return {
-      error: NextResponse.json({ error: 'Hanya Ketua Umum / superadmin yang berwenang.' }, { status: 403 }),
+      error: NextResponse.json(
+        { error: 'Hanya Ketua Umum / superadmin yang berwenang.' },
+        { status: 403 },
+      ),
     };
   }
   if (options?.scope && !canAccessScope(session.profile, options.scope)) {
@@ -24,11 +27,11 @@ export async function requireApiAdmin(options?: {
       error: NextResponse.json({ error: 'Kamu tidak punya akses untuk modul ini.' }, { status: 403 }),
     };
   }
-  const adminDb = createAdminSupabaseClient();
-  if (!adminDb) {
+  const db = await getDb();
+  if (!db) {
     return {
-      error: NextResponse.json({ error: 'Koneksi database server tidak tersedia.' }, { status: 503 }),
+      error: NextResponse.json({ error: 'Database Cloudflare D1 belum terhubung.' }, { status: 503 }),
     };
   }
-  return { session, adminDb, writeAuditLog };
+  return { session, db, writeAuditLog };
 }

@@ -1,8 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useToast } from '@/components/ui/Toast';
-import { compressImageForUpload } from '@/lib/image-compress';
 import type { FinancialReport, FinancialReportKind, KpiScore, PortalMeta } from '@/types/database';
 
 export function AdminProfilClient({
@@ -20,37 +19,9 @@ export function AdminProfilClient({
   const [meta, setMeta] = useState(initialMeta);
   const [savingMeta, setSavingMeta] = useState(false);
 
-  const [photoFile, setPhotoFile] = useState<File | null>(null);
-  const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
-  const [photoSizeNote, setPhotoSizeNote] = useState('');
+  const [photoUrl, setPhotoUrl] = useState(initialMeta.profil_photo_url ?? '');
   const [photoCaption, setPhotoCaption] = useState(initialMeta.profil_photo_caption ?? '');
-  const [uploadingPhoto, setUploadingPhoto] = useState(false);
-
-  useEffect(() => {
-    return () => {
-      if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl);
-    };
-  }, [photoPreviewUrl]);
-
-  async function handlePhotoSelect(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) {
-      setPhotoFile(null);
-      setPhotoSizeNote('');
-      return;
-    }
-
-    let compressed = await compressImageForUpload(file, 1280, 0.78);
-    if (compressed.size > 60 * 1024) {
-      compressed = await compressImageForUpload(compressed, 1024, 0.58);
-    }
-
-    if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl);
-    setPhotoFile(compressed);
-    setPhotoPreviewUrl(URL.createObjectURL(compressed));
-    const kb = Math.max(1, Math.round(compressed.size / 1024));
-    setPhotoSizeNote(`Terkompres ke WebP (${kb} KB).`);
-  }
+  const [savingPhoto, setSavingPhoto] = useState(false);
 
   // KPI CRUD
   const [kpis, setKpis] = useState(initialKpis);
@@ -80,13 +51,13 @@ export function AdminProfilClient({
   const [repKind, setRepKind] = useState<FinancialReportKind>('audit_triwulan');
   const [repTitle, setRepTitle] = useState('');
   const [repPeriod, setRepPeriod] = useState('');
-  const [repPdf, setRepPdf] = useState<File | null>(null);
+  const [repPdfUrl, setRepPdfUrl] = useState('');
   const [savingReport, setSavingReport] = useState(false);
 
   async function handleCreateReport(e: React.FormEvent) {
     e.preventDefault();
-    if (!repPdf) {
-      showToast('Pilih file PDF laporan terlebih dahulu');
+    if (!repPdfUrl.trim()) {
+      showToast('Tempel tautan PDF https:// laporan terlebih dahulu');
       return;
     }
     setSavingReport(true);
@@ -95,17 +66,17 @@ export function AdminProfilClient({
       fd.set('kind', repKind);
       fd.set('title', repTitle);
       fd.set('periodLabel', repPeriod);
-      fd.set('pdf', repPdf);
+      fd.set('pdfUrl', repPdfUrl.trim());
       const res = await fetch('/api/admin/reports', { method: 'POST', body: fd });
       const data = (await res.json()) as { item?: FinancialReport; error?: string };
       if (!res.ok || !data.item) {
-        showToast(data.error ?? 'Gagal mengunggah laporan');
+        showToast(data.error ?? 'Gagal menyimpan laporan');
         return;
       }
       setReports((prev) => [data.item!, ...prev]);
       setRepTitle('');
       setRepPeriod('');
-      setRepPdf(null);
+      setRepPdfUrl('');
       showToast('Laporan diterbitkan');
     } finally {
       setSavingReport(false);
@@ -145,33 +116,29 @@ export function AdminProfilClient({
     }
   }
 
-  async function uploadPhoto(e: React.FormEvent) {
+  async function savePhotoUrl(e: React.FormEvent) {
     e.preventDefault();
-    if (!photoFile) {
-      showToast('Pilih file foto terlebih dahulu');
+    if (!photoUrl.trim()) {
+      showToast('Tempel tautan foto https:// terlebih dahulu');
       return;
     }
-    setUploadingPhoto(true);
+    setSavingPhoto(true);
     try {
       const fd = new FormData();
-      fd.set('action', 'upload_photo');
-      fd.set('photo', photoFile);
+      fd.set('action', 'set_photo_url');
+      fd.set('photoUrl', photoUrl.trim());
       fd.set('caption', photoCaption);
 
       const res = await fetch('/api/admin/settings', { method: 'PATCH', body: fd });
       const data = (await res.json()) as { meta?: PortalMeta; error?: string };
       if (!res.ok || !data.meta) {
-        showToast(data.error ?? 'Gagal mengunggah foto');
+        showToast(data.error ?? 'Gagal menyimpan tautan foto');
         return;
       }
       setMeta(data.meta);
-      setPhotoFile(null);
-      if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl);
-      setPhotoPreviewUrl(null);
-      setPhotoSizeNote('');
       showToast('Foto halaman Profil diperbarui');
     } finally {
-      setUploadingPhoto(false);
+      setSavingPhoto(false);
     }
   }
 
@@ -347,12 +314,12 @@ export function AdminProfilClient({
             </button>
           </form>
 
-          {/* Unggah Foto Profil DPM */}
-          <form onSubmit={uploadPhoto} className="card-flat space-y-4 p-6">
+          {/* Tautan Foto Profil DPM */}
+          <form onSubmit={savePhotoUrl} className="card-flat space-y-4 p-6">
             <h2 className="disp text-[1.45rem]">Foto halaman Profil</h2>
             <p className="text-[0.9rem] text-[var(--redam)]">
-              Disarankan format WebP beresolusi lebar (maks 2 MB, ideal di bawah 100 KB untuk
-              jaringan lambat).
+              Tanpa R2, gunakan tautan gambar publik berawalan https:// (mis. tautan langsung
+              dari penyimpanan resmi DPM).
             </p>
 
             {meta.profil_photo_url ? (
@@ -376,33 +343,23 @@ export function AdminProfilClient({
               </div>
             ) : (
               <p className="text-[0.88rem] text-[var(--redam)]">
-                Belum ada foto yang diunggah. Halaman /profil tampil bersih tanpa foto stok.
+                Belum ada foto yang dipasang. Halaman /profil tampil bersih tanpa foto stok.
               </p>
             )}
 
             <div>
-              <label htmlFor="profil-photo" className="mb-1.5 block text-[0.9rem] font-medium">
-                Pilih file foto baru (otomatis dikompres ke WebP ringan)
+              <label htmlFor="profil-photo-url" className="mb-1.5 block text-[0.9rem] font-medium">
+                Tautan foto (https://)
               </label>
               <input
-                id="profil-photo"
-                type="file"
-                accept="image/webp,image/jpeg,image/png"
-                onChange={handlePhotoSelect}
+                id="profil-photo-url"
+                type="url"
+                required
+                placeholder="https://..."
+                className="field-input"
+                value={photoUrl}
+                onChange={(e) => setPhotoUrl(e.target.value)}
               />
-              {photoSizeNote && (
-                <p className="mt-1.5 text-[0.85rem] text-[var(--lulus)]">{photoSizeNote}</p>
-              )}
-              {photoPreviewUrl && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={photoPreviewUrl}
-                  alt="Pratinjau foto profil"
-                  width={640}
-                  height={360}
-                  className="mt-3 h-auto max-h-48 w-full rounded-[12px] border border-[var(--garis)] object-cover"
-                />
-              )}
             </div>
 
             <div>
@@ -418,8 +375,8 @@ export function AdminProfilClient({
               />
             </div>
 
-            <button type="submit" disabled={uploadingPhoto} className="btn btn-p">
-              {uploadingPhoto ? 'Mengunggah...' : 'Unggah & pasang foto'}
+            <button type="submit" disabled={savingPhoto} className="btn btn-p">
+              {savingPhoto ? 'Menyimpan...' : 'Simpan & pasang foto'}
             </button>
           </form>
         </div>
@@ -730,19 +687,21 @@ export function AdminProfilClient({
             />
           </div>
           <div>
-            <label htmlFor="rep-pdf" className="mb-1 block text-[0.88rem] font-medium">
-              File PDF
+            <label htmlFor="rep-pdf-url" className="mb-1 block text-[0.88rem] font-medium">
+              Tautan PDF laporan (https://)
             </label>
             <input
-              id="rep-pdf"
-              type="file"
-              accept="application/pdf"
+              id="rep-pdf-url"
+              type="url"
               required
-              onChange={(e) => setRepPdf(e.target.files?.[0] ?? null)}
+              placeholder="https://drive.google.com/..."
+              className="field-input"
+              value={repPdfUrl}
+              onChange={(e) => setRepPdfUrl(e.target.value)}
             />
           </div>
           <button type="submit" disabled={savingReport} className="btn btn-p w-full">
-            {savingReport ? 'Mengunggah...' : 'Simpan laporan'}
+            {savingReport ? 'Menyimpan...' : 'Simpan laporan'}
           </button>
         </form>
 

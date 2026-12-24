@@ -1,8 +1,10 @@
+import { desc } from 'drizzle-orm';
+import { getDb, schema } from '@/db';
 import { AdminNav } from '@/components/admin/AdminNav';
 import { AdminProfilClient } from '@/components/admin/AdminProfilClient';
 import { canAccessScope, requireAdmin } from '@/lib/auth';
 import { getPortalMeta } from '@/lib/data';
-import { createAdminSupabaseClient } from '@/lib/supabase/admin';
+import { mapFinancialReport, mapKpiScore } from '@/lib/mappers';
 import type { FinancialReport, KpiScore } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
@@ -23,17 +25,17 @@ export default async function AdminProfilPage() {
     );
   }
 
-  const [meta, adminDb] = await Promise.all([getPortalMeta(), createAdminSupabaseClient()]);
+  const [meta, db] = await Promise.all([getPortalMeta(), getDb()]);
   let kpis: KpiScore[] = [];
   let reports: FinancialReport[] = [];
 
-  if (adminDb) {
-    const [kpiRes, repRes] = await Promise.all([
-      adminDb.from('kpi_scores').select('*').order('created_at', { ascending: false }),
-      adminDb.from('financial_reports').select('*').order('published_at', { ascending: false }),
+  if (db) {
+    const [kpiRows, repRows] = await Promise.all([
+      db.select().from(schema.kpiScores).orderBy(desc(schema.kpiScores.createdAt)),
+      db.select().from(schema.financialReports).orderBy(desc(schema.financialReports.publishedAt)),
     ]);
-    kpis = (kpiRes.data ?? []) as KpiScore[];
-    reports = (repRes.data ?? []) as FinancialReport[];
+    kpis = kpiRows.map(mapKpiScore);
+    reports = repRows.map(mapFinancialReport);
   }
 
   return (

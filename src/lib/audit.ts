@@ -1,4 +1,4 @@
-import { createAdminSupabaseClient } from '@/lib/supabase/admin';
+import { getDb, schema } from '@/db';
 
 export interface AuditEntryInput {
   actorId: string | null;
@@ -10,15 +10,17 @@ export interface AuditEntryInput {
 }
 
 export async function writeAuditLog(entry: AuditEntryInput): Promise<void> {
-  const admin = createAdminSupabaseClient();
-  if (!admin) return;
+  const db = await getDb();
+  if (!db) return;
 
-  await admin.from('audit_logs').insert({
-    actor_id: entry.actorId,
+  await db.insert(schema.auditLogs).values({
+    id: crypto.randomUUID(),
+    actorId: entry.actorId,
     role: entry.role,
     action: entry.action,
-    table_name: entry.tableName,
-    row_id: entry.rowId ?? null,
-    metadata: entry.metadata ?? {},
+    tableName: entry.tableName,
+    rowId: entry.rowId ?? null,
+    metadataJson: JSON.stringify(entry.metadata ?? {}),
+    at: new Date().toISOString(),
   });
 }

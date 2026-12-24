@@ -1,7 +1,8 @@
 import Link from 'next/link';
+import { eq, inArray } from 'drizzle-orm';
+import { getDb, schema } from '@/db';
 import { AdminNav } from '@/components/admin/AdminNav';
 import { requireAdmin } from '@/lib/auth';
-import { createAdminSupabaseClient } from '@/lib/supabase/admin';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,7 +12,7 @@ export default async function AdminDashboardPage({
   searchParams: Promise<{ error?: string }>;
 }) {
   const [session, { error }] = await Promise.all([requireAdmin(), searchParams]);
-  const adminDb = createAdminSupabaseClient();
+  const db = await getDb();
 
   let counts = {
     regulations: 0,
@@ -21,27 +22,27 @@ export default async function AdminDashboardPage({
     activeStudents: 0,
   };
 
-  if (adminDb) {
-    const [regRes, billRes, minRes, aspRes, studRes] = await Promise.all([
-      adminDb.from('regulations').select('id', { count: 'exact', head: true }),
-      adminDb.from('bills').select('id', { count: 'exact', head: true }),
-      adminDb.from('minutes').select('id', { count: 'exact', head: true }),
-      adminDb
-        .from('aspirations')
-        .select('id', { count: 'exact', head: true })
-        .in('status', ['diterima', 'diverifikasi']),
-      adminDb
-        .from('active_students')
-        .select('nim_hash', { count: 'exact', head: true })
-        .eq('is_active', true),
+  if (db) {
+    const [regRows, billRows, minRows, aspRows, studRows] = await Promise.all([
+      db.select({ id: schema.regulations.id }).from(schema.regulations),
+      db.select({ id: schema.bills.id }).from(schema.bills),
+      db.select({ id: schema.minutes.id }).from(schema.minutes),
+      db
+        .select({ id: schema.aspirations.id })
+        .from(schema.aspirations)
+        .where(inArray(schema.aspirations.status, ['diterima', 'diverifikasi'])),
+      db
+        .select({ nimHash: schema.activeStudents.nimHash })
+        .from(schema.activeStudents)
+        .where(eq(schema.activeStudents.isActive, true)),
     ]);
 
     counts = {
-      regulations: regRes.count ?? 0,
-      bills: billRes.count ?? 0,
-      minutes: minRes.count ?? 0,
-      pendingAspirations: aspRes.count ?? 0,
-      activeStudents: studRes.count ?? 0,
+      regulations: regRows.length,
+      bills: billRows.length,
+      minutes: minRows.length,
+      pendingAspirations: aspRows.length,
+      activeStudents: studRows.length,
     };
   }
 

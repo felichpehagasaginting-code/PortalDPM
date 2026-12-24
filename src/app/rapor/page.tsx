@@ -4,8 +4,10 @@ import { Footer } from '@/components/layout/Footer';
 import { RaporView } from '@/components/rapor/RaporView';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { GlossaryTerm } from '@/components/ui/GlossaryTerm';
+import { desc } from 'drizzle-orm';
+import { getDb, schema } from '@/db';
 import { getPortalMeta } from '@/lib/data';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { mapFinancialReport, mapKpiScore } from '@/lib/mappers';
 import type { FinancialReport, KpiScore } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
@@ -17,18 +19,18 @@ export const metadata: Metadata = {
 };
 
 export default async function RaporPage() {
-  const [meta, supabase] = await Promise.all([getPortalMeta(), createServerSupabaseClient()]);
+  const [meta, db] = await Promise.all([getPortalMeta(), getDb()]);
 
   let scores: KpiScore[] = [];
   let reports: FinancialReport[] = [];
 
-  if (supabase) {
-    const [kpiRes, repRes] = await Promise.all([
-      supabase.from('kpi_scores').select('*').order('created_at', { ascending: false }),
-      supabase.from('financial_reports').select('*').order('published_at', { ascending: false }),
+  if (db) {
+    const [kpiRows, repRows] = await Promise.all([
+      db.select().from(schema.kpiScores).orderBy(desc(schema.kpiScores.createdAt)),
+      db.select().from(schema.financialReports).orderBy(desc(schema.financialReports.publishedAt)),
     ]);
-    scores = (kpiRes.data ?? []) as KpiScore[];
-    reports = (repRes.data ?? []) as FinancialReport[];
+    scores = kpiRows.map(mapKpiScore);
+    reports = repRows.map(mapFinancialReport);
   }
 
   return (

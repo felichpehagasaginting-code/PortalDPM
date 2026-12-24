@@ -31,6 +31,15 @@ export function AdminLegislasiClient({
   const [newSummary, setNewSummary] = useState('');
   const [newStage, setNewStage] = useState<number>(1);
   const [creating, setCreating] = useState(false);
+  const [docLinks, setDocLinks] = useState<Record<string, { academic: string; draft: string }>>(
+    () =>
+      Object.fromEntries(
+        initialBills.map((b) => [
+          b.id,
+          { academic: b.academic_paper_url ?? '', draft: b.draft_url ?? '' },
+        ]),
+      ),
+  );
 
   async function handleCreateBill(e: React.FormEvent) {
     e.preventDefault();
@@ -49,6 +58,13 @@ export function AdminLegislasiClient({
         return;
       }
       setBills((prev) => [...prev, data.item!]);
+      setDocLinks((prev) => ({
+        ...prev,
+        [data.item!.id]: {
+          academic: data.item!.academic_paper_url ?? '',
+          draft: data.item!.draft_url ?? '',
+        },
+      }));
       setNewTitle('');
       setNewSummary('');
       showToast('RUU PROLEGMAS ditambahkan');
@@ -63,8 +79,8 @@ export function AdminLegislasiClient({
       stage?: number;
       openSevenDays?: boolean;
       resultingRegulationId?: string | null;
-      academicPaper?: File;
-      draftPdf?: File;
+      academicPaperUrl?: string;
+      draftUrl?: string;
     },
   ) {
     const fd = new FormData();
@@ -74,8 +90,12 @@ export function AdminLegislasiClient({
     if (updates.resultingRegulationId !== undefined) {
       fd.set('resultingRegulationId', updates.resultingRegulationId ?? '');
     }
-    if (updates.academicPaper) fd.set('academicPaper', updates.academicPaper);
-    if (updates.draftPdf) fd.set('draftPdf', updates.draftPdf);
+    if (updates.academicPaperUrl !== undefined) {
+      fd.set('academicPaperUrl', updates.academicPaperUrl.trim());
+    }
+    if (updates.draftUrl !== undefined) {
+      fd.set('draftUrl', updates.draftUrl.trim());
+    }
 
     const res = await fetch('/api/admin/bills', { method: 'PATCH', body: fd });
     const data = (await res.json()) as { item?: Bill; error?: string };
@@ -259,32 +279,66 @@ export function AdminLegislasiClient({
 
                 <div className="mt-4 grid gap-3 border-t border-[var(--garis)] pt-4 sm:grid-cols-2">
                   <div>
-                    <label className="block text-[0.82rem] font-medium text-[var(--redam)]">
-                      Unggah Naskah Akademik (PDF)
+                    <label
+                      htmlFor={`bill-na-${bill.id}`}
+                      className="block text-[0.82rem] font-medium text-[var(--redam)]"
+                    >
+                      Tautan Naskah Akademik (https://)
                     </label>
                     <input
-                      type="file"
-                      accept="application/pdf"
-                      className="mt-1 text-[0.85rem]"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) updateBill(bill.id, { academicPaper: f });
-                      }}
+                      id={`bill-na-${bill.id}`}
+                      type="url"
+                      placeholder="https://drive.google.com/..."
+                      className="field-input mt-1 text-[0.85rem]"
+                      value={docLinks[bill.id]?.academic ?? ''}
+                      onChange={(e) =>
+                        setDocLinks((prev) => ({
+                          ...prev,
+                          [bill.id]: {
+                            academic: e.target.value,
+                            draft: prev[bill.id]?.draft ?? '',
+                          },
+                        }))
+                      }
                     />
                   </div>
                   <div>
-                    <label className="block text-[0.82rem] font-medium text-[var(--redam)]">
-                      Unggah Draf RUU (PDF)
+                    <label
+                      htmlFor={`bill-draft-${bill.id}`}
+                      className="block text-[0.82rem] font-medium text-[var(--redam)]"
+                    >
+                      Tautan Draf RUU (https://)
                     </label>
                     <input
-                      type="file"
-                      accept="application/pdf"
-                      className="mt-1 text-[0.85rem]"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) updateBill(bill.id, { draftPdf: f });
-                      }}
+                      id={`bill-draft-${bill.id}`}
+                      type="url"
+                      placeholder="https://drive.google.com/..."
+                      className="field-input mt-1 text-[0.85rem]"
+                      value={docLinks[bill.id]?.draft ?? ''}
+                      onChange={(e) =>
+                        setDocLinks((prev) => ({
+                          ...prev,
+                          [bill.id]: {
+                            academic: prev[bill.id]?.academic ?? '',
+                            draft: e.target.value,
+                          },
+                        }))
+                      }
                     />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <button
+                      type="button"
+                      className="btn btn-s"
+                      onClick={() =>
+                        updateBill(bill.id, {
+                          academicPaperUrl: docLinks[bill.id]?.academic ?? '',
+                          draftUrl: docLinks[bill.id]?.draft ?? '',
+                        })
+                      }
+                    >
+                      Simpan tautan dokumen
+                    </button>
                   </div>
                 </div>
               </article>

@@ -1,34 +1,33 @@
+import { desc } from 'drizzle-orm';
+import { getDb, schema } from '@/db';
 import { AdminNav } from '@/components/admin/AdminNav';
 import { AdminAspirasiClient } from '@/components/admin/AdminAspirasiClient';
 import { requireAdmin } from '@/lib/auth';
-import { createAdminSupabaseClient } from '@/lib/supabase/admin';
+import { mapAspiration } from '@/lib/mappers';
 import type { AspirationRecord } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminAspirasiPage() {
   const session = await requireAdmin({ scope: 'aspirasi' });
-  const adminDb = createAdminSupabaseClient();
+  const db = await getDb();
 
   let items: Array<AspirationRecord & { signedAttachmentUrl: string | null }> = [];
 
-  if (adminDb) {
-    const { data } = await adminDb
-      .from('aspirations')
-      .select('*')
-      .order('created_at', { ascending: false })
+  if (db) {
+    const rows = await db
+      .select()
+      .from(schema.aspirations)
+      .orderBy(desc(schema.aspirations.createdAt))
       .limit(100);
 
-    const rows = (data ?? []) as AspirationRecord[];
-    items = await Promise.all(
-      rows.map(async (row) => {
-        if (!row.attachment_url) return { ...row, signedAttachmentUrl: null };
-        const { data: signed } = await adminDb.storage
-          .from('aspirations')
-          .createSignedUrl(row.attachment_url, 600);
-        return { ...row, signedAttachmentUrl: signed?.signedUrl ?? null };
-      }),
-    );
+    items = rows.map((raw) => {
+      const row = mapAspiration(raw);
+      return {
+        ...row,
+        signedAttachmentUrl: row.attachment_url,
+      };
+    });
   }
 
   return (

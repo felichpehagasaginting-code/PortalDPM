@@ -1,39 +1,53 @@
+import { eq } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
+import { schema } from '@/db';
 import { requireApiAdmin } from '@/lib/admin-api';
 import { DEFAULT_PORTAL_META } from '@/lib/data';
-import { removeStorageObjectByUrl } from '@/lib/storage-cleanup';
+import { optionalHttpsDocumentUrlSchema } from '@/lib/validation-url';
 import type { PortalMeta } from '@/types/database';
 
 export async function PATCH(request: Request) {
   const auth = await requireApiAdmin({ superadminOnly: true });
   if ('error' in auth) return auth.error;
 
-  const contentType = request.headers.get('content-type') ?? '';
-  const { data: existingRow } = await auth.adminDb
-    .from('site_settings')
-    .select('value')
-    .eq('key', 'portal_meta')
-    .maybeSingle();
+  const existingRows = await auth.db
+    .select({ valueJson: schema.siteSettings.valueJson })
+    .from(schema.siteSettings)
+    .where(eq(schema.siteSettings.key, 'portal_meta'))
+    .limit(1);
 
-  const currentMeta: PortalMeta = {
-    ...DEFAULT_PORTAL_META,
-    ...((existingRow?.value as Partial<PortalMeta>) ?? {}),
-  };
+  let currentMeta: PortalMeta = DEFAULT_PORTAL_META;
+  if (existingRows.length > 0) {
+    try {
+      currentMeta = {
+        ...DEFAULT_PORTAL_META,
+        ...(JSON.parse(existingRows[0].valueJson) as Partial<PortalMeta>),
+      };
+    } catch {
+      currentMeta = DEFAULT_PORTAL_META;
+    }
+  }
+
+  const contentType = request.headers.get('content-type') ?? '';
+  const nowIso = new Date().toISOString();
 
   if (contentType.includes('multipart/form-data')) {
     const formData = await request.formData();
-    const action = String(formData.get('action') ?? 'upload_photo');
+    const action = String(formData.get('action') ?? 'set_photo_url');
 
     if (action === 'remove_photo') {
-      await removeStorageObjectByUrl(auth.adminDb, 'profil', currentMeta.profil_photo_url);
       const nextMeta: PortalMeta = {
         ...currentMeta,
         profil_photo_url: null,
         profil_photo_caption: null,
       };
-      await auth.adminDb
-        .from('site_settings')
-        .upsert({ key: 'portal_meta', value: nextMeta, updated_at: new Date().toISOString() });
+      await auth.db
+        .insert(schema.siteSettings)
+        .values({ key: 'portal_meta', valueJson: JSON.stringify(nextMeta), updatedAt: nowIso })
+        .onConflictDoUpdate({
+          target: schema.siteSettings.key,
+          set: { valueJson: JSON.stringify(nextMeta), updatedAt: nowIso },
+        });
 
       await auth.writeAuditLog({
         actorId: auth.session.userId,
@@ -45,51 +59,34 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ meta: nextMeta });
     }
 
-    const file = formData.get('photo');
+    const photoUrlRaw = String(formData.get('photoUrl') ?? '').trim();
     const caption = String(formData.get('caption') ?? '').trim();
-
-    if (!(file instanceof File) || file.size === 0) {
-      return NextResponse.json({ error: 'Pilih file foto WebP, JPG, atau PNG.' }, { status: 400 });
-    }
-    if (file.size > 2 * 1024 * 1024) {
-      return NextResponse.json({ error: 'Ukuran foto maksimal 2 MB.' }, { status: 400 });
-    }
-    if (!['image/webp', 'image/jpeg', 'image/png'].includes(file.type)) {
+    const parsedUrl = optionalHttpsDocumentUrlSchema.safeParse(photoUrlRaw);
+    if (!parsedUrl.success || !parsedUrl.data) {
       return NextResponse.json(
-        { error: 'Format foto harus WebP, JPG, atau PNG.' },
+        { error: 'Tempel tautan foto https:// yang valid (tanpa R2).' },
         { status: 400 },
       );
     }
 
-    const ext = file.type === 'image/webp' ? 'webp' : file.type === 'image/png' ? 'png' : 'jpg';
-    const path = `profil-dpm-${Date.now()}.${ext}`;
-    const { error: upErr } = await auth.adminDb.storage
-      .from('profil')
-      .upload(path, Buffer.from(await file.arrayBuffer()), {
-        contentType: file.type,
-        upsert: true,
-      });
-
-    if (upErr) {
-      return NextResponse.json({ error: 'Gagal mengunggah foto profil DPM.' }, { status: 500 });
-    }
-
-    await removeStorageObjectByUrl(auth.adminDb, 'profil', currentMeta.profil_photo_url);
-    const publicUrl = auth.adminDb.storage.from('profil').getPublicUrl(path).data.publicUrl;
     const nextMeta: PortalMeta = {
       ...currentMeta,
-      profil_photo_url: publicUrl,
+      profil_photo_url: parsedUrl.data,
       profil_photo_caption: caption || currentMeta.profil_photo_caption,
     };
 
-    await auth.adminDb
-      .from('site_settings')
-      .upsert({ key: 'portal_meta', value: nextMeta, updated_at: new Date().toISOString() });
+    await auth.db
+      .insert(schema.siteSettings)
+      .values({ key: 'portal_meta', valueJson: JSON.stringify(nextMeta), updatedAt: nowIso })
+      .onConflictDoUpdate({
+        target: schema.siteSettings.key,
+        set: { valueJson: JSON.stringify(nextMeta), updatedAt: nowIso },
+      });
 
     await auth.writeAuditLog({
       actorId: auth.session.userId,
       role: auth.session.profile.role,
-      action: 'upload_profil_photo',
+      action: 'update_profil_photo',
       tableName: 'site_settings',
       rowId: 'portal_meta',
       metadata: { caption: nextMeta.profil_photo_caption },
@@ -119,13 +116,13 @@ export async function PATCH(request: Request) {
         : (body.next_meeting_date?.trim() ?? currentMeta.next_meeting_date),
   };
 
-  const { error } = await auth.adminDb
-    .from('site_settings')
-    .upsert({ key: 'portal_meta', value: nextMeta, updated_at: new Date().toISOString() });
-
-  if (error) {
-    return NextResponse.json({ error: 'Gagal menyimpan pengaturan portal.' }, { status: 500 });
-  }
+  await auth.db
+    .insert(schema.siteSettings)
+    .values({ key: 'portal_meta', valueJson: JSON.stringify(nextMeta), updatedAt: nowIso })
+    .onConflictDoUpdate({
+      target: schema.siteSettings.key,
+      set: { valueJson: JSON.stringify(nextMeta), updatedAt: nowIso },
+    });
 
   await auth.writeAuditLog({
     actorId: auth.session.userId,
@@ -133,7 +130,7 @@ export async function PATCH(request: Request) {
     action: 'update_portal_meta',
     tableName: 'site_settings',
     rowId: 'portal_meta',
-    metadata: nextMeta as unknown as Record<string, unknown>,
+    metadata: { strict_nim_whitelist: nextMeta.strict_nim_whitelist },
   });
 
   return NextResponse.json({ meta: nextMeta });

@@ -1,5 +1,9 @@
+import { eq } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
+import { schema } from '@/db';
 import { requireApiAdmin } from '@/lib/admin-api';
+import { mapKpiScore } from '@/lib/mappers';
+import { calculateKpiTotal } from '@/lib/validation';
 
 export async function POST(request: Request) {
   const auth = await requireApiAdmin({ scope: 'kpi' });
@@ -17,38 +21,46 @@ export async function POST(request: Request) {
   };
 
   if (!body.ormawa?.trim() || !body.program?.trim()) {
-    return NextResponse.json({ error: 'Nama ormawa dan program kerja wajib diisi.' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Nama ormawa dan program kerja wajib diisi.' },
+      { status: 400 },
+    );
   }
 
-  const { data, error } = await auth.adminDb
-    .from('kpi_scores')
-    .insert({
-      ormawa: body.ormawa.trim(),
-      program: body.program.trim(),
-      quarter: Number(body.quarter || 1),
-      score_gbhpk: Number(body.scoreGbhpk),
-      score_budget: Number(body.scoreBudget),
-      score_participation: Number(body.scoreParticipation),
-      score_admin: Number(body.scoreAdmin),
-      note: body.note?.trim() || null,
-    })
-    .select('*')
-    .single();
+  const gbhpk = Number(body.scoreGbhpk);
+  const budget = Number(body.scoreBudget);
+  const participation = Number(body.scoreParticipation);
+  const admin = Number(body.scoreAdmin);
+  const { total, flag } = calculateKpiTotal({ gbhpk, budget, participation, admin });
 
-  if (error || !data) {
-    return NextResponse.json({ error: 'Gagal menyimpan skor KPI.' }, { status: 500 });
-  }
+  const id = crypto.randomUUID();
+  const row = {
+    id,
+    ormawa: body.ormawa.trim(),
+    program: body.program.trim(),
+    quarter: Number(body.quarter || 1),
+    scoreGbhpk: gbhpk,
+    scoreBudget: budget,
+    scoreParticipation: participation,
+    scoreAdmin: admin,
+    total,
+    flag,
+    note: body.note?.trim() || null,
+    createdAt: new Date().toISOString(),
+  };
+
+  await auth.db.insert(schema.kpiScores).values(row);
 
   await auth.writeAuditLog({
     actorId: auth.session.userId,
     role: auth.session.profile.role,
     action: 'create_kpi_score',
     tableName: 'kpi_scores',
-    rowId: data.id,
-    metadata: { ormawa: data.ormawa, program: data.program, total: data.total },
+    rowId: id,
+    metadata: { ormawa: row.ormawa, program: row.program, total },
   });
 
-  return NextResponse.json({ item: data }, { status: 201 });
+  return NextResponse.json({ item: mapKpiScore(row) }, { status: 201 });
 }
 
 export async function PATCH(request: Request) {
@@ -71,28 +83,47 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: 'ID skor KPI wajib diisi.' }, { status: 400 });
   }
 
-  const updates: Record<string, unknown> = {};
-  if (body.ormawa?.trim()) updates.ormawa = body.ormawa.trim();
-  if (body.program?.trim()) updates.program = body.program.trim();
-  if (body.quarter) updates.quarter = Number(body.quarter);
-  if (typeof body.scoreGbhpk === 'number') updates.score_gbhpk = body.scoreGbhpk;
-  if (typeof body.scoreBudget === 'number') updates.score_budget = body.scoreBudget;
-  if (typeof body.scoreParticipation === 'number') {
-    updates.score_participation = body.scoreParticipation;
-  }
-  if (typeof body.scoreAdmin === 'number') updates.score_admin = body.scoreAdmin;
-  if (body.note !== undefined) updates.note = body.note?.trim() || null;
+  const existingRows = await auth.db
+    .select()
+    .from(schema.kpiScores)
+    .where(eq(schema.kpiScores.id, body.id))
+    .limit(1);
 
-  const { data, error } = await auth.adminDb
-    .from('kpi_scores')
-    .update(updates)
-    .eq('id', body.id)
-    .select('*')
-    .single();
-
-  if (error || !data) {
-    return NextResponse.json({ error: 'Gagal memperbarui skor KPI.' }, { status: 500 });
+  if (existingRows.length === 0) {
+    return NextResponse.json({ error: 'Skor KPI tidak ditemukan.' }, { status: 404 });
   }
+  const existing = existingRows[0];
+
+  const gbhpk = typeof body.scoreGbhpk === 'number' ? body.scoreGbhpk : existing.scoreGbhpk;
+  const budget = typeof body.scoreBudget === 'number' ? body.scoreBudget : existing.scoreBudget;
+  const participation =
+    typeof body.scoreParticipation === 'number'
+      ? body.scoreParticipation
+      : existing.scoreParticipation;
+  const admin = typeof body.scoreAdmin === 'number' ? body.scoreAdmin : existing.scoreAdmin;
+  const { total, flag } = calculateKpiTotal({ gbhpk, budget, participation, admin });
+
+  await auth.db
+    .update(schema.kpiScores)
+    .set({
+      ormawa: body.ormawa?.trim() || existing.ormawa,
+      program: body.program?.trim() || existing.program,
+      quarter: body.quarter ? Number(body.quarter) : existing.quarter,
+      scoreGbhpk: gbhpk,
+      scoreBudget: budget,
+      scoreParticipation: participation,
+      scoreAdmin: admin,
+      total,
+      flag,
+      note: body.note !== undefined ? body.note?.trim() || null : existing.note,
+    })
+    .where(eq(schema.kpiScores.id, body.id));
+
+  const updated = await auth.db
+    .select()
+    .from(schema.kpiScores)
+    .where(eq(schema.kpiScores.id, body.id))
+    .limit(1);
 
   await auth.writeAuditLog({
     actorId: auth.session.userId,
@@ -100,10 +131,10 @@ export async function PATCH(request: Request) {
     action: 'update_kpi_score',
     tableName: 'kpi_scores',
     rowId: body.id,
-    metadata: { ormawa: data.ormawa, program: data.program, total: data.total },
+    metadata: { total, flag },
   });
 
-  return NextResponse.json({ item: data });
+  return NextResponse.json({ item: mapKpiScore(updated[0]) });
 }
 
 export async function DELETE(request: Request) {
@@ -116,11 +147,7 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: 'ID skor KPI wajib diisi.' }, { status: 400 });
   }
 
-  const { error } = await auth.adminDb.from('kpi_scores').delete().eq('id', id);
-  if (error) {
-    return NextResponse.json({ error: 'Gagal menghapus skor KPI.' }, { status: 500 });
-  }
-
+  await auth.db.delete(schema.kpiScores).where(eq(schema.kpiScores.id, id));
   await auth.writeAuditLog({
     actorId: auth.session.userId,
     role: auth.session.profile.role,

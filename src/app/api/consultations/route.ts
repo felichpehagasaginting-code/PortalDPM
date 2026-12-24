@@ -1,8 +1,9 @@
+import { and, eq } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
+import { getDb, schema } from '@/db';
 import { writeAuditLog } from '@/lib/audit';
 import { validateActiveStudentNim } from '@/lib/nim-validator';
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
-import { createAdminSupabaseClient } from '@/lib/supabase/admin';
 import { consultationCreateSchema, isConsultationOpen } from '@/lib/validation';
 
 export async function POST(request: Request) {
@@ -33,25 +34,26 @@ export async function POST(request: Request) {
     );
   }
 
-  const admin = createAdminSupabaseClient();
-  if (!admin) {
+  const db = await getDb();
+  if (!db) {
     return NextResponse.json(
-      { error: 'Layanan uji publik belum terhubung ke database.' },
+      { error: 'Layanan uji publik belum terhubung ke database Cloudflare D1.' },
       { status: 503 },
     );
   }
 
-  const { data: bill, error: billErr } = await admin
-    .from('bills')
-    .select('id, title, stage, consult_start, consult_end')
-    .eq('id', parsed.data.billId)
-    .maybeSingle();
+  const billRows = await db
+    .select()
+    .from(schema.bills)
+    .where(eq(schema.bills.id, parsed.data.billId))
+    .limit(1);
 
-  if (billErr || !bill) {
+  if (billRows.length === 0) {
     return NextResponse.json({ error: 'Rancangan undang-undang tidak ditemukan.' }, { status: 404 });
   }
+  const bill = billRows[0];
 
-  if (!isConsultationOpen(bill.stage, bill.consult_start, bill.consult_end)) {
+  if (!isConsultationOpen(bill.stage, bill.consultStart, bill.consultEnd)) {
     return NextResponse.json(
       { error: 'Masa uji publik 7 hari untuk rancangan ini sudah ditutup.' },
       { status: 400 },
@@ -67,50 +69,45 @@ export async function POST(request: Request) {
   }
 
   const normalizedArticle = parsed.data.articleRef.trim();
-  const { data: duplicate } = await admin
-    .from('consultations')
-    .select('id')
-    .eq('bill_id', bill.id)
-    .eq('nim_hash', nimCheck.nimHash)
-    .ilike('article_ref', normalizedArticle)
-    .maybeSingle();
+  const existingRows = await db
+    .select({ articleRef: schema.consultations.articleRef })
+    .from(schema.consultations)
+    .where(
+      and(
+        eq(schema.consultations.billId, bill.id),
+        eq(schema.consultations.nimHash, nimCheck.nimHash),
+      ),
+    );
 
-  if (duplicate) {
+  const isDup = existingRows.some(
+    (r) => r.articleRef.trim().toLowerCase() === normalizedArticle.toLowerCase(),
+  );
+  if (isDup) {
     return NextResponse.json(
-      {
-        error: `Kamu sudah mengirim masukan untuk ${normalizedArticle} pada RUU ini.`,
-      },
+      { error: `Kamu sudah mengirim masukan untuk ${normalizedArticle} pada RUU ini.` },
       { status: 409 },
     );
   }
 
-  const { data: inserted, error: insertErr } = await admin
-    .from('consultations')
-    .insert({
-      bill_id: bill.id,
-      nim_hash: nimCheck.nimHash,
-      prodi: parsed.data.prodi,
-      article_ref: normalizedArticle,
-      feedback: parsed.data.feedback,
-    })
-    .select('id')
-    .single();
-
-  if (insertErr || !inserted) {
-    return NextResponse.json(
-      { error: 'Gagal menyimpan masukan pasal. Coba ulangi beberapa saat lagi.' },
-      { status: 500 },
-    );
-  }
+  const id = crypto.randomUUID();
+  await db.insert(schema.consultations).values({
+    id,
+    billId: bill.id,
+    nimHash: nimCheck.nimHash,
+    prodi: parsed.data.prodi,
+    articleRef: normalizedArticle,
+    feedback: parsed.data.feedback,
+    createdAt: new Date().toISOString(),
+  });
 
   await writeAuditLog({
     actorId: null,
     role: 'student',
     action: 'submit_consultation',
     tableName: 'consultations',
-    rowId: inserted.id,
-    metadata: { bill_id: bill.id, prodi: parsed.data.prodi, article_ref: parsed.data.articleRef },
+    rowId: id,
+    metadata: { bill_id: bill.id, prodi: parsed.data.prodi, article_ref: normalizedArticle },
   });
 
-  return NextResponse.json({ ok: true, id: inserted.id }, { status: 201 });
+  return NextResponse.json({ ok: true, id }, { status: 201 });
 }

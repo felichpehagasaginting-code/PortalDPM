@@ -1,5 +1,9 @@
+import { eq } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
+import { schema } from '@/db';
 import { requireApiAdmin } from '@/lib/admin-api';
+import { mapBill } from '@/lib/mappers';
+import { optionalHttpsDocumentUrlSchema } from '@/lib/validation-url';
 
 export async function POST(request: Request) {
   const auth = await requireApiAdmin({ scope: 'legislasi' });
@@ -10,9 +14,26 @@ export async function POST(request: Request) {
   const summary = String(formData.get('summary') ?? '').trim();
   const stage = Number(formData.get('stage') ?? 1);
   const sortOrder = Number(formData.get('sortOrder') ?? 10);
+  const academicRaw = String(formData.get('academicPaperUrl') ?? '').trim();
+  const draftRaw = String(formData.get('draftUrl') ?? '').trim();
 
   if (!title) {
     return NextResponse.json({ error: 'Judul RUU wajib diisi.' }, { status: 400 });
+  }
+
+  const academicParsed = optionalHttpsDocumentUrlSchema.safeParse(academicRaw);
+  if (!academicParsed.success) {
+    return NextResponse.json(
+      { error: academicParsed.error.issues[0]?.message ?? 'Tautan Naskah Akademik tidak valid.' },
+      { status: 400 },
+    );
+  }
+  const draftParsed = optionalHttpsDocumentUrlSchema.safeParse(draftRaw);
+  if (!draftParsed.success) {
+    return NextResponse.json(
+      { error: draftParsed.error.issues[0]?.message ?? 'Tautan Draf RUU tidak valid.' },
+      { status: 400 },
+    );
   }
 
   const slugBase = title
@@ -21,77 +42,38 @@ export async function POST(request: Request) {
     .replace(/^-|-$/g, '')
     .slice(0, 48);
   const slug = `${slugBase}-${Date.now().toString(36)}`;
-
-  let academicPaperUrl: string | null = null;
-  let draftUrl: string | null = null;
-
-  const academicFile = formData.get('academicPaper');
-  if (academicFile instanceof File && academicFile.size > 0) {
-    if (academicFile.type !== 'application/pdf') {
-      return NextResponse.json({ error: 'Naskah Akademik harus berformat PDF.' }, { status: 400 });
-    }
-    const p = `${slug}/naskah-akademik.pdf`;
-    await auth.adminDb.storage
-      .from('bills')
-      .upload(p, Buffer.from(await academicFile.arrayBuffer()), {
-        contentType: 'application/pdf',
-        upsert: true,
-      });
-    academicPaperUrl = auth.adminDb.storage.from('bills').getPublicUrl(p).data.publicUrl;
-  }
-
-  const draftFile = formData.get('draftPdf');
-  if (draftFile instanceof File && draftFile.size > 0) {
-    if (draftFile.type !== 'application/pdf') {
-      return NextResponse.json({ error: 'Draf RUU harus berformat PDF.' }, { status: 400 });
-    }
-    const p = `${slug}/draf-ruu.pdf`;
-    await auth.adminDb.storage
-      .from('bills')
-      .upload(p, Buffer.from(await draftFile.arrayBuffer()), {
-        contentType: 'application/pdf',
-        upsert: true,
-      });
-    draftUrl = auth.adminDb.storage.from('bills').getPublicUrl(p).data.publicUrl;
-  }
-
   const now = new Date();
-  const consultStart = stage === 3 ? now.toISOString() : null;
-  const consultEnd =
-    stage === 3 ? new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString() : null;
-  const enactedAt = stage === 5 ? now.toISOString().slice(0, 10) : null;
+  const id = crypto.randomUUID();
 
-  const { data, error } = await auth.adminDb
-    .from('bills')
-    .insert({
-      slug,
-      title,
-      summary,
-      stage,
-      academic_paper_url: academicPaperUrl,
-      draft_url: draftUrl,
-      consult_start: consultStart,
-      consult_end: consultEnd,
-      enacted_at: enactedAt,
-      sort_order: sortOrder,
-    })
-    .select('*')
-    .single();
+  const row = {
+    id,
+    slug,
+    title,
+    summary,
+    stage: stage >= 1 && stage <= 5 ? stage : 1,
+    academicPaperUrl: academicParsed.data,
+    draftUrl: draftParsed.data,
+    consultStart: stage === 3 ? now.toISOString() : null,
+    consultEnd:
+      stage === 3 ? new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString() : null,
+    enactedAt: stage === 5 ? now.toISOString().slice(0, 10) : null,
+    resultingRegulationId: null,
+    sortOrder,
+    updatedAt: now.toISOString(),
+  };
 
-  if (error || !data) {
-    return NextResponse.json({ error: 'Gagal menambahkan RUU.' }, { status: 500 });
-  }
+  await auth.db.insert(schema.bills).values(row);
 
   await auth.writeAuditLog({
     actorId: auth.session.userId,
     role: auth.session.profile.role,
     action: 'create_bill',
     tableName: 'bills',
-    rowId: data.id,
-    metadata: { title, stage },
+    rowId: id,
+    metadata: { title, stage: row.stage },
   });
 
-  return NextResponse.json({ item: data }, { status: 201 });
+  return NextResponse.json({ item: mapBill(row) }, { status: 201 });
 }
 
 export async function PATCH(request: Request) {
@@ -99,107 +81,98 @@ export async function PATCH(request: Request) {
   if ('error' in auth) return auth.error;
 
   const formData = await request.formData();
-  const id = String(formData.get('id') ?? '');
+  const id = String(formData.get('id') ?? '').trim();
   if (!id) {
     return NextResponse.json({ error: 'ID RUU wajib diisi.' }, { status: 400 });
   }
+
+  const existingRows = await auth.db
+    .select()
+    .from(schema.bills)
+    .where(eq(schema.bills.id, id))
+    .limit(1);
+  if (existingRows.length === 0) {
+    return NextResponse.json({ error: 'RUU tidak ditemukan.' }, { status: 404 });
+  }
+  const existing = existingRows[0];
 
   const stage = Number(formData.get('stage'));
-  const title = formData.get('title') ? String(formData.get('title')).trim() : undefined;
-  const summary = formData.get('summary') ? String(formData.get('summary')).trim() : undefined;
+  const title = formData.get('title') ? String(formData.get('title')).trim() : existing.title;
+  const summary = formData.has('summary')
+    ? String(formData.get('summary') ?? '').trim()
+    : existing.summary;
   const openSevenDays = String(formData.get('openSevenDays') ?? 'false') === 'true';
-  const resultingRegId = formData.has('resultingRegulationId')
+  const resultingRegulationId = formData.has('resultingRegulationId')
     ? String(formData.get('resultingRegulationId') ?? '').trim() || null
-    : undefined;
+    : existing.resultingRegulationId;
 
-  const updates: Record<string, unknown> = {
-    updated_at: new Date().toISOString(),
-  };
-  if (title) updates.title = title;
-  if (typeof summary === 'string') updates.summary = summary;
-  if (resultingRegId !== undefined) updates.resulting_regulation_id = resultingRegId;
-  if (stage >= 1 && stage <= 5) {
-    updates.stage = stage;
-    if (stage === 5) {
-      updates.enacted_at = new Date().toISOString().slice(0, 10);
+  let academicPaperUrl = existing.academicPaperUrl;
+  if (formData.has('academicPaperUrl')) {
+    const p = optionalHttpsDocumentUrlSchema.safeParse(
+      String(formData.get('academicPaperUrl') ?? '').trim(),
+    );
+    if (!p.success) {
+      return NextResponse.json(
+        { error: p.error.issues[0]?.message ?? 'Tautan Naskah Akademik tidak valid.' },
+        { status: 400 },
+      );
     }
-  }
-  if (openSevenDays) {
-    const now = new Date();
-    updates.stage = 3;
-    updates.consult_start = now.toISOString();
-    updates.consult_end = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString();
+    academicPaperUrl = p.data;
   }
 
-  const academicFile = formData.get('academicPaper');
-  if (academicFile instanceof File && academicFile.size > 0 && academicFile.type === 'application/pdf') {
-    const p = `${id}/naskah-akademik-${Date.now()}.pdf`;
-    await auth.adminDb.storage
-      .from('bills')
-      .upload(p, Buffer.from(await academicFile.arrayBuffer()), {
-        contentType: 'application/pdf',
-        upsert: true,
-      });
-    updates.academic_paper_url = auth.adminDb.storage.from('bills').getPublicUrl(p).data.publicUrl;
+  let draftUrl = existing.draftUrl;
+  if (formData.has('draftUrl')) {
+    const p = optionalHttpsDocumentUrlSchema.safeParse(
+      String(formData.get('draftUrl') ?? '').trim(),
+    );
+    if (!p.success) {
+      return NextResponse.json(
+        { error: p.error.issues[0]?.message ?? 'Tautan Draf RUU tidak valid.' },
+        { status: 400 },
+      );
+    }
+    draftUrl = p.data;
   }
 
-  const draftFile = formData.get('draftPdf');
-  if (draftFile instanceof File && draftFile.size > 0 && draftFile.type === 'application/pdf') {
-    const p = `${id}/draf-ruu-${Date.now()}.pdf`;
-    await auth.adminDb.storage
-      .from('bills')
-      .upload(p, Buffer.from(await draftFile.arrayBuffer()), {
-        contentType: 'application/pdf',
-        upsert: true,
-      });
-    updates.draft_url = auth.adminDb.storage.from('bills').getPublicUrl(p).data.publicUrl;
-  }
+  const now = new Date();
+  const nextStage = openSevenDays
+    ? 3
+    : stage >= 1 && stage <= 5
+      ? stage
+      : existing.stage;
 
-  const { data, error } = await auth.adminDb
-    .from('bills')
-    .update(updates)
-    .eq('id', id)
-    .select('*')
-    .single();
+  await auth.db
+    .update(schema.bills)
+    .set({
+      title,
+      summary,
+      stage: nextStage,
+      resultingRegulationId,
+      academicPaperUrl,
+      draftUrl,
+      consultStart: openSevenDays ? now.toISOString() : existing.consultStart,
+      consultEnd: openSevenDays
+        ? new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString()
+        : existing.consultEnd,
+      enactedAt: nextStage === 5 ? now.toISOString().slice(0, 10) : existing.enactedAt,
+      updatedAt: now.toISOString(),
+    })
+    .where(eq(schema.bills.id, id));
 
-  if (error || !data) {
-    return NextResponse.json({ error: 'Gagal memperbarui RUU.' }, { status: 500 });
-  }
+  const updated = await auth.db
+    .select()
+    .from(schema.bills)
+    .where(eq(schema.bills.id, id))
+    .limit(1);
 
   await auth.writeAuditLog({
     actorId: auth.session.userId,
     role: auth.session.profile.role,
-    action: 'update_bill',
+    action: openSevenDays ? 'open_public_consultation' : 'update_bill',
     tableName: 'bills',
     rowId: id,
-    metadata: updates,
+    metadata: { stage: nextStage, open_seven_days: openSevenDays },
   });
 
-  return NextResponse.json({ item: data });
-}
-
-export async function DELETE(request: Request) {
-  const auth = await requireApiAdmin({ scope: 'legislasi' });
-  if ('error' in auth) return auth.error;
-
-  const { searchParams } = new URL(request.url);
-  const id = searchParams.get('id');
-  if (!id) {
-    return NextResponse.json({ error: 'ID RUU wajib diisi.' }, { status: 400 });
-  }
-
-  const { error } = await auth.adminDb.from('bills').delete().eq('id', id);
-  if (error) {
-    return NextResponse.json({ error: 'Gagal menghapus RUU.' }, { status: 500 });
-  }
-
-  await auth.writeAuditLog({
-    actorId: auth.session.userId,
-    role: auth.session.profile.role,
-    action: 'delete_bill',
-    tableName: 'bills',
-    rowId: id,
-  });
-
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ item: mapBill(updated[0]) });
 }

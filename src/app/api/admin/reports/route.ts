@@ -1,9 +1,11 @@
+import { eq } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
+import { getDb, schema } from '@/db';
 import { requireApiAdmin } from '@/lib/admin-api';
-import { canAccessScope, getCurrentAdmin } from '@/lib/auth';
 import { writeAuditLog } from '@/lib/audit';
-import { removeStorageObjectByUrl } from '@/lib/storage-cleanup';
-import { createAdminSupabaseClient } from '@/lib/supabase/admin';
+import { canAccessScope, getCurrentAdmin } from '@/lib/auth';
+import { mapFinancialReport } from '@/lib/mappers';
+import { httpsDocumentUrlSchema } from '@/lib/validation-url';
 
 async function requireReportAdmin() {
   const session = await getCurrentAdmin();
@@ -13,11 +15,11 @@ async function requireReportAdmin() {
   if (!canAccessScope(session.profile, 'kpi') && !canAccessScope(session.profile, 'keuangan')) {
     return { error: NextResponse.json({ error: 'Akses modul laporan ditolak.' }, { status: 403 }) };
   }
-  const adminDb = createAdminSupabaseClient();
-  if (!adminDb) {
-    return { error: NextResponse.json({ error: 'Database tidak tersedia.' }, { status: 503 }) };
+  const db = await getDb();
+  if (!db) {
+    return { error: NextResponse.json({ error: 'Database Cloudflare D1 belum terhubung.' }, { status: 503 }) };
   }
-  return { session, adminDb };
+  return { session, db };
 }
 
 export async function POST(request: Request) {
@@ -29,57 +31,46 @@ export async function POST(request: Request) {
   const title = String(formData.get('title') ?? '').trim();
   const periodLabel = String(formData.get('periodLabel') ?? '').trim();
   const publishedAt = String(formData.get('publishedAt') ?? new Date().toISOString().slice(0, 10));
-  const file = formData.get('pdf');
+  const rawPdfUrl = String(formData.get('pdfUrl') ?? '').trim();
 
-  if (!title || !periodLabel || !(file instanceof File) || file.size === 0) {
+  if (!title || !periodLabel) {
     return NextResponse.json(
-      { error: 'Judul, periode laporan, dan file PDF wajib diisi.' },
+      { error: 'Judul, periode laporan, dan tautan PDF wajib diisi.' },
       { status: 400 },
     );
   }
-  if (file.type !== 'application/pdf') {
-    return NextResponse.json({ error: 'Laporan harus berformat PDF.' }, { status: 400 });
+
+  const pdfParsed = httpsDocumentUrlSchema.safeParse(rawPdfUrl);
+  if (!pdfParsed.success) {
+    return NextResponse.json(
+      { error: pdfParsed.error.issues[0]?.message ?? 'Tautan PDF https:// tidak valid.' },
+      { status: 400 },
+    );
   }
 
-  const path = `${kind}/${Date.now()}-${crypto.randomUUID()}.pdf`;
-  const { error: upErr } = await auth.adminDb.storage
-    .from('reports')
-    .upload(path, Buffer.from(await file.arrayBuffer()), {
-      contentType: 'application/pdf',
-      upsert: false,
-    });
+  const id = crypto.randomUUID();
+  const row = {
+    id,
+    kind,
+    title,
+    periodLabel,
+    publishedAt,
+    pdfUrl: pdfParsed.data,
+    createdAt: new Date().toISOString(),
+  };
 
-  if (upErr) {
-    return NextResponse.json({ error: 'Gagal mengunggah PDF laporan.' }, { status: 500 });
-  }
-
-  const pdfUrl = auth.adminDb.storage.from('reports').getPublicUrl(path).data.publicUrl;
-  const { data, error } = await auth.adminDb
-    .from('financial_reports')
-    .insert({
-      kind,
-      title,
-      period_label: periodLabel,
-      published_at: publishedAt,
-      pdf_url: pdfUrl,
-    })
-    .select('*')
-    .single();
-
-  if (error || !data) {
-    return NextResponse.json({ error: 'Gagal menyimpan data laporan.' }, { status: 500 });
-  }
+  await auth.db.insert(schema.financialReports).values(row);
 
   await writeAuditLog({
     actorId: auth.session.userId,
     role: auth.session.profile.role,
     action: 'create_financial_report',
     tableName: 'financial_reports',
-    rowId: data.id,
+    rowId: id,
     metadata: { kind, title, period_label: periodLabel },
   });
 
-  return NextResponse.json({ item: data }, { status: 201 });
+  return NextResponse.json({ item: mapFinancialReport(row) }, { status: 201 });
 }
 
 export async function DELETE(request: Request) {
@@ -92,18 +83,7 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: 'ID laporan wajib diisi.' }, { status: 400 });
   }
 
-  const { data: existing } = await auth.adminDb
-    .from('financial_reports')
-    .select('pdf_url')
-    .eq('id', id)
-    .maybeSingle();
-
-  const { error } = await auth.adminDb.from('financial_reports').delete().eq('id', id);
-  if (error) {
-    return NextResponse.json({ error: 'Gagal menghapus laporan.' }, { status: 500 });
-  }
-
-  await removeStorageObjectByUrl(auth.adminDb, 'reports', existing?.pdf_url);
+  await auth.db.delete(schema.financialReports).where(eq(schema.financialReports.id, id));
 
   await auth.writeAuditLog({
     actorId: auth.session.userId,

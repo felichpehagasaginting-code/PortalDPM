@@ -3,8 +3,10 @@ import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { RegulasiSubnav } from '@/components/regulasi/RegulasiSubnav';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
+import { desc } from 'drizzle-orm';
+import { getDb, schema } from '@/db';
 import { getPortalMeta } from '@/lib/data';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { mapMinute } from '@/lib/mappers';
 import type { MinuteRecord, MinutesType } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
@@ -23,15 +25,15 @@ const TYPE_LABELS: Record<MinutesType, string> = {
 };
 
 export default async function RisalahPage() {
-  const [meta, supabase] = await Promise.all([getPortalMeta(), createServerSupabaseClient()]);
+  const [meta, db] = await Promise.all([getPortalMeta(), getDb()]);
   let minutes: MinuteRecord[] = [];
 
-  if (supabase) {
-    const { data } = await supabase
-      .from('minutes')
-      .select('*')
-      .order('meeting_date', { ascending: false });
-    minutes = (data ?? []) as MinuteRecord[];
+  if (db) {
+    const rows = await db
+      .select()
+      .from(schema.minutes)
+      .orderBy(desc(schema.minutes.meetingDate));
+    minutes = rows.map(mapMinute);
   }
 
   return (

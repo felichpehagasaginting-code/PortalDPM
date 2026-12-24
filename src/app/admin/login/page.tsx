@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { createClient, hasPublicSupabaseConfig } from '@/lib/supabase/client';
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -16,21 +15,17 @@ export default function AdminLoginPage() {
     e.preventDefault();
     setError('');
 
-    if (!hasPublicSupabaseConfig()) {
-      setError('Konfigurasi Supabase belum diisi di environment.');
-      return;
-    }
-
     setLoading(true);
     try {
-      const supabase = createClient();
-      const { error: signInErr } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
-        password,
+      const res = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim(), password }),
       });
 
-      if (signInErr) {
-        setError('Email atau kata sandi salah. Periksa akun pengurus kamu.');
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        setError(body.error ?? 'Email atau kata sandi salah. Periksa akun pengurus kamu.');
         return;
       }
 

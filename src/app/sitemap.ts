@@ -1,5 +1,6 @@
+import { desc } from 'drizzle-orm';
 import type { MetadataRoute } from 'next';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { getDb, schema } from '@/db';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://parlemenaksara.vercel.app';
@@ -14,22 +15,23 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     '/agenda',
     '/aspirasi',
     '/bantuan',
+    '/studio',
   ].map((path) => ({
     url: `${baseUrl}${path}`,
     lastModified: new Date(),
   }));
 
-  const supabase = await createServerSupabaseClient();
-  if (!supabase) return staticRoutes;
+  const db = await getDb();
+  if (!db) return staticRoutes;
 
-  const { data } = await supabase
-    .from('regulations')
-    .select('id, updated_at')
-    .order('enacted_at', { ascending: false });
+  const rows = await db
+    .select({ id: schema.regulations.id, updatedAt: schema.regulations.updatedAt })
+    .from(schema.regulations)
+    .orderBy(desc(schema.regulations.enactedAt));
 
-  const regRoutes = ((data ?? []) as Array<{ id: string; updated_at: string }>).map((r) => ({
+  const regRoutes = rows.map((r) => ({
     url: `${baseUrl}/regulasi/${r.id}`,
-    lastModified: new Date(r.updated_at),
+    lastModified: new Date(r.updatedAt),
   }));
 
   return [...staticRoutes, ...regRoutes];

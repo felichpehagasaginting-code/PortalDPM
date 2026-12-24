@@ -42,7 +42,7 @@ export function AdminMahasiswaClient({
         body: JSON.stringify({
           email: newEmail,
           displayName: newName,
-          password: newPassword || undefined,
+          password: newPassword,
           role: newRole,
           scopes: newRole === 'editor' ? newScopes : [],
         }),
@@ -249,12 +249,14 @@ export function AdminMahasiswaClient({
             </div>
             <div>
               <label htmlFor="adm-pass" className="mb-1 block text-[0.85rem] font-medium">
-                Kata sandi awal (opsional, min. 8 karakter)
+                Kata sandi awal (min. 8 karakter)
               </label>
               <input
                 id="adm-pass"
                 type="password"
-                placeholder="Kosongkan untuk kirim undangan email"
+                required
+                minLength={8}
+                placeholder="Minimal 8 karakter"
                 className="field-input"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
@@ -297,7 +299,7 @@ export function AdminMahasiswaClient({
             )}
 
             <button type="submit" disabled={creatingAdmin} className="btn btn-p">
-              {creatingAdmin ? 'Memproses...' : 'Buat / undang admin'}
+              {creatingAdmin ? 'Menyimpan...' : 'Buat akun admin'}
             </button>
           </div>
         </form>

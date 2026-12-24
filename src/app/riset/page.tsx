@@ -3,8 +3,10 @@ import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { GlossaryTerm } from '@/components/ui/GlossaryTerm';
+import { asc, desc } from 'drizzle-orm';
+import { getDb, schema } from '@/db';
 import { getPortalMeta } from '@/lib/data';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { mapPolicyBrief, mapSkmaWave } from '@/lib/mappers';
 import { calculateDirectorateResponseRate } from '@/lib/validation';
 import type { DirectorateStatus, PolicyBrief, SkmaWave } from '@/types/database';
 
@@ -27,18 +29,18 @@ const DIRECTORATE_STATUS_META: Record<
 };
 
 export default async function RisetPage() {
-  const [meta, supabase] = await Promise.all([getPortalMeta(), createServerSupabaseClient()]);
+  const [meta, db] = await Promise.all([getPortalMeta(), getDb()]);
 
   let waves: SkmaWave[] = [];
   let briefs: PolicyBrief[] = [];
 
-  if (supabase) {
-    const [wRes, bRes] = await Promise.all([
-      supabase.from('skma_waves').select('*').order('wave_number', { ascending: true }),
-      supabase.from('policy_briefs').select('*').order('published_at', { ascending: false }),
+  if (db) {
+    const [wRows, bRows] = await Promise.all([
+      db.select().from(schema.skmaWaves).orderBy(asc(schema.skmaWaves.waveNumber)),
+      db.select().from(schema.policyBriefs).orderBy(desc(schema.policyBriefs.publishedAt)),
     ]);
-    waves = (wRes.data ?? []) as SkmaWave[];
-    briefs = (bRes.data ?? []) as PolicyBrief[];
+    waves = wRows.map(mapSkmaWave);
+    briefs = bRows.map(mapPolicyBrief);
   }
 
   const responseRate = calculateDirectorateResponseRate(briefs);

@@ -1,32 +1,59 @@
-# Runbook Operasional — Portal Parlemen Aksara
+# Runbook Operasional — Portal Parlemen Chronicles
 
 Dokumen ini disiapkan untuk Dewan Inti, Badan TI & PDD, serta **minimal 2 admin cadangan lintas angkatan** agar portal tetap berjalan normal selama masa PKL 6 bulan.
 
 ## 1. Peran & Pembagian Akses (`/admin`)
 
-1. **`superadmin` (Ketua Umum + min. 2 admin cadangan):** Mengelola akun & scope admin, mengimpor daftar NIM mahasiswa aktif, mengubah metadata profil/foto DPM, serta mengakses seluruh modul.
+1. **`superadmin` (Ketua Umum + min. 2 admin cadangan):** Mengelola akun & scope admin, mengimpor daftar NIM mahasiswa aktif, mengubah metadata profil/tautan foto DPM, serta mengakses seluruh modul.
 2. **`editor` (per scope):**
-   - `jdih`: Unggah dan ubah status regulasi JDIH + arsip risalah sidang (target ≤ H+3).
-   - `legislasi`: Kelola 4 RUU PROLEGMAS, unggah Naskah Akademik/Draf, buka uji publik 7 hari, baca masukan pasal.
-   - `aspirasi`: Kelola tiket aspirasi (target respon awal ≤ 48 jam), isi catatan tindak lanjut, akses brankas identitas (wajib isi alasan, otomatis masuk audit log).
-   - `kpi`: Input skor KPI program kerja ormawa (GBHPK 25%, Anggaran 30%, Partisipasi 25%, Administrasi 20%).
+   - `jdih`: Tambah/ubah status regulasi JDIH & arsip risalah sidang (target ≤ H+3) menggunakan tautan PDF `https://`.
+   - `legislasi`: Kelola RUU PROLEGMAS, tautan Naskah Akademik/Draf (`https://`), buka uji publik 7 hari, baca masukan pasal & ekspor DIM.
+   - `aspirasi`: Kelola tiket aspirasi (target respon awal ≤ 48 jam), lihat lampiran foto privat dari D1, isi catatan tindak lanjut, akses brankas identitas (wajib isi alasan, otomatis masuk audit log).
+   - `kpi`: Input skor KPI program kerja ormawa (GBHPK 25%, Anggaran 30%, Partisipasi 25%, Administrasi 20%) & laporan audit/keuangan (`https://`).
+   - `keuangan`: Mengelola laporan audit/keuangan (`https://`).
 3. **`bk_viewer` (Badan Kehormatan — Badan TI & PDD, PSDO, Kestari):** Akses baca-saja ke `Audit Log Permanen` (`/admin/audit`) untuk pengawasan etik.
 
-## 2. Pengisian Awal Setelah Deploy Supabase
+## 2. Arsitektur Penyimpanan (Cloudflare D1, tanpa R2)
 
-1. Jalankan migrasi SQL di folder `supabase/migrations/`:
-   - `0001_mvp_schema.sql`
-   - `0002_seed_baseline.sql`
-2. Buat akun admin pertama di **Supabase Auth → Users**, lalu masukkan baris di tabel `public.admin_profiles` dengan `role = 'superadmin'`.
-3. Masuk ke `/admin/mahasiswa`:
-   - Tempel daftar NIM mahasiswa aktif (9 digit) untuk di-hash dan disimpan ke `active_students`.
-   - Aktifkan atau nonaktifkan mode whitelist ketat sesuai kesiapan daftar NIM.
-4. Masuk ke `/admin/profil`:
-   - Unggah foto resmi DPM (WebP, disarankan < 100 KB).
-   - Lengkapi nama Wakil Ketua Umum I bila sudah ditetapkan dan jadwal sidang terdekat.
+- **Database:** Cloudflare D1 (SQLite) dengan Drizzle ORM (`src/db/schema.ts`, binding `DB`).
+- **Lampiran foto aspirasi (privat):** Dikompres di perangkat pengguna (maks **1,5 MB** agar aman di bawah batas baris D1 2 MB) dan disimpan sebagai `BLOB` di tabel `aspiration_attachments`. Hanya bisa diakses oleh admin `aspirasi` yang sudah login melalui `/api/admin/aspirations/attachment?id=...`.
+- **Dokumen PDF & foto profil (publik):** Tanpa Cloudflare R2/kartu kredit. Unggah PDF ke **Google Drive resmi DPM** (`dpmpoltekcwe@gmail.com`), atur akses baca publik (*Anyone with the link can view*), lalu tempel tautan `https://` ke form admin.
 
-## 3. Penjagaan Bus Factor & Keamanan
+## 3. Setup Awal Cloudflare D1 & Deploy
 
-- **Jangan pernah** membagikan `SUPABASE_SERVICE_ROLE_KEY`, `NIM_HASH_SECRET`, atau `VAULT_ENCRYPTION_KEY` di repositori publik atau grup chat. Simpan di Environment Variables Vercel.
-- Pastikan minimal **2 orang berbeda angkatan** memegang akun `superadmin` dan akses organisasi Vercel + Supabase sebelum periode PKL dimulai.
+1. Login dan buat database D1:
+   ```powershell
+   pnpm exec wrangler login
+   pnpm exec wrangler d1 create portal-dpm-db
+   ```
+   Salin `database_id` hasil perintah di atas ke `wrangler.jsonc` (ganti `REPLACE_WITH_D1_DATABASE_ID`).
+
+2. Terapkan migrasi dan seed awal ke D1 remote (atau gunakan `--local` untuk uji lokal):
+   ```powershell
+   pnpm exec wrangler d1 migrations apply portal-dpm-db --remote
+   pnpm exec wrangler d1 execute portal-dpm-db --remote --file=./drizzle/seed.sql
+   ```
+
+3. Set secret produksi di Cloudflare Workers:
+   ```powershell
+   pnpm exec wrangler secret put NIM_HASH_SECRET
+   pnpm exec wrangler secret put VAULT_ENCRYPTION_KEY
+   ```
+
+4. Buat akun `superadmin` pertama di D1 menggunakan hash PBKDF2-SHA256 (`src/lib/password.ts` — format `pbkdf2$<iterations>$<saltHex>$<hashHex>`):
+   - Masukkan satu baris ke `admin_users` (`id`, `email`, `password_hash`, `created_at`).
+   - Masukkan baris pasangan ke `admin_profiles` (`user_id`, `display_name`, `role = 'superadmin'`, `scopes_json = '["jdih","legislasi","kpi","aspirasi","keuangan","kader"]'`, `is_active = 1`).
+   - Setelah berhasil login di `/admin/login`, tambahkan minimal 2 admin cadangan lewat `/admin/mahasiswa`.
+
+5. Build & deploy Cloudflare Workers:
+   - Di **Windows**, `opennextjs-cloudflare build` bisa gagal pada tahap symlink (`EPERM`). Jalankan `pnpm cf:build` / `pnpm cf:deploy` dari **WSL2** atau **GitHub Actions (`ubuntu-latest`)** (atau aktifkan Windows Developer Mode).
+
+## 4. Backup & Keamanan
+
+- Backup berkala database D1:
+  ```powershell
+  pnpm exec wrangler d1 export portal-dpm-db --remote --output=backup-dpm.sql
+  ```
+- **Jangan pernah** membagikan `NIM_HASH_SECRET` atau `VAULT_ENCRYPTION_KEY` di repositori publik atau grup chat.
+- Pastikan minimal **2 orang berbeda angkatan** memegang akun `superadmin` dan akses akun Cloudflare sebelum periode PKL dimulai.
 - Sebelum merotasi `NIM_HASH_SECRET`, ingat bahwa seluruh `nim_hash` pada `active_students` perlu diimpor ulang agar pencocokan tetap konsisten.

@@ -1,5 +1,9 @@
+import { eq } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
+import { schema } from '@/db';
 import { requireApiAdmin } from '@/lib/admin-api';
+import { mapAdminProfileRow } from '@/lib/auth';
+import { hashPassword } from '@/lib/password';
 import type { AdminRole, AdminScope } from '@/types/database';
 
 export async function POST(request: Request) {
@@ -20,78 +24,63 @@ export async function POST(request: Request) {
   const scopes = Array.isArray(body.scopes) ? body.scopes : [];
   const password = body.password?.trim();
 
-  if (!email || !displayName) {
+  if (!email || !displayName || !password || password.length < 8) {
     return NextResponse.json(
-      { error: 'Email dan nama tampilan admin wajib diisi.' },
-      { status: 400 },
-    );
-  }
-  if (password && password.length < 8) {
-    return NextResponse.json(
-      { error: 'Kata sandi awal minimal 8 karakter (atau kosongkan untuk kirim undangan email).' },
+      { error: 'Email, nama tampilan, dan kata sandi awal (min. 8 karakter) wajib diisi.' },
       { status: 400 },
     );
   }
 
-  let userId: string | undefined;
-  if (password) {
-    const { data: created, error: createErr } = await auth.adminDb.auth.admin.createUser({
-      email,
-      password,
-      email_confirm: true,
-    });
-    if (createErr || !created.user) {
-      return NextResponse.json(
-        { error: createErr?.message ?? 'Gagal membuat akun pengguna di Supabase Auth.' },
-        { status: 400 },
-      );
-    }
-    userId = created.user.id;
-  } else {
-    const { data: invited, error: inviteErr } = await auth.adminDb.auth.admin.inviteUserByEmail(
-      email,
-    );
-    if (inviteErr || !invited.user) {
-      return NextResponse.json(
-        { error: inviteErr?.message ?? 'Gagal mengirim undangan email ke pengguna.' },
-        { status: 400 },
-      );
-    }
-    userId = invited.user.id;
+  const existing = await auth.db
+    .select({ id: schema.adminUsers.id })
+    .from(schema.adminUsers)
+    .where(eq(schema.adminUsers.email, email))
+    .limit(1);
+
+  if (existing.length > 0) {
+    return NextResponse.json({ error: 'Email admin sudah terdaftar.' }, { status: 409 });
   }
 
-  const { data: profile, error: profErr } = await auth.adminDb
-    .from('admin_profiles')
-    .upsert(
-      {
-        user_id: userId,
-        display_name: displayName,
-        role,
-        scopes: role === 'editor' ? scopes : role === 'superadmin' ? ['jdih', 'legislasi', 'kpi', 'aspirasi', 'keuangan', 'kader'] : [],
-        is_active: true,
-      },
-      { onConflict: 'user_id' },
-    )
-    .select('*')
-    .single();
+  const userId = crypto.randomUUID();
+  const nowIso = new Date().toISOString();
+  const passwordHash = await hashPassword(password);
 
-  if (profErr || !profile) {
-    return NextResponse.json(
-      { error: 'Akun Auth dibuat tetapi gagal menyimpan profil admin.' },
-      { status: 500 },
-    );
-  }
+  await auth.db.insert(schema.adminUsers).values({
+    id: userId,
+    email,
+    passwordHash,
+    createdAt: nowIso,
+  });
+
+  const finalScopes: AdminScope[] =
+    role === 'editor'
+      ? scopes
+      : role === 'superadmin'
+        ? ['jdih', 'legislasi', 'kpi', 'aspirasi', 'keuangan', 'kader']
+        : [];
+
+  const profileRow = {
+    userId,
+    displayName,
+    role,
+    scopesJson: JSON.stringify(finalScopes),
+    isActive: true,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  await auth.db.insert(schema.adminProfiles).values(profileRow);
 
   await auth.writeAuditLog({
     actorId: auth.session.userId,
     role: auth.session.profile.role,
-    action: password ? 'create_admin_user' : 'invite_admin_user',
+    action: 'create_admin_user',
     tableName: 'admin_profiles',
     rowId: userId,
-    metadata: { email, displayName, role, scopes },
+    metadata: { email, displayName, role, scopes: finalScopes },
   });
 
-  return NextResponse.json({ profile }, { status: 201 });
+  return NextResponse.json({ profile: mapAdminProfileRow(profileRow) }, { status: 201 });
 }
 
 export async function PATCH(request: Request) {
@@ -110,31 +99,44 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: 'userId wajib diisi.' }, { status: 400 });
   }
 
-  const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
-  if (body.displayName) updates.display_name = body.displayName.trim();
-  if (body.role) updates.role = body.role;
-  if (Array.isArray(body.scopes)) updates.scopes = body.scopes;
-  if (typeof body.isActive === 'boolean') updates.is_active = body.isActive;
+  const existingRows = await auth.db
+    .select()
+    .from(schema.adminProfiles)
+    .where(eq(schema.adminProfiles.userId, body.userId))
+    .limit(1);
 
-  const { data, error } = await auth.adminDb
-    .from('admin_profiles')
-    .update(updates)
-    .eq('user_id', body.userId)
-    .select('*')
-    .single();
-
-  if (error || !data) {
-    return NextResponse.json({ error: 'Gagal memperbarui peran admin.' }, { status: 500 });
+  if (existingRows.length === 0) {
+    return NextResponse.json({ error: 'Profil admin tidak ditemukan.' }, { status: 404 });
   }
+  const existing = existingRows[0];
+
+  await auth.db
+    .update(schema.adminProfiles)
+    .set({
+      displayName: body.displayName?.trim() || existing.displayName,
+      role: body.role ?? existing.role,
+      scopesJson: Array.isArray(body.scopes)
+        ? JSON.stringify(body.scopes)
+        : existing.scopesJson,
+      isActive: typeof body.isActive === 'boolean' ? body.isActive : existing.isActive,
+      updatedAt: new Date().toISOString(),
+    })
+    .where(eq(schema.adminProfiles.userId, body.userId));
+
+  const updated = await auth.db
+    .select()
+    .from(schema.adminProfiles)
+    .where(eq(schema.adminProfiles.userId, body.userId))
+    .limit(1);
 
   await auth.writeAuditLog({
     actorId: auth.session.userId,
     role: auth.session.profile.role,
-    action: 'update_admin_profile',
+    action: 'update_admin_user',
     tableName: 'admin_profiles',
     rowId: body.userId,
-    metadata: updates,
+    metadata: { role: updated[0].role, is_active: updated[0].isActive },
   });
 
-  return NextResponse.json({ profile: data });
+  return NextResponse.json({ profile: mapAdminProfileRow(updated[0]) });
 }

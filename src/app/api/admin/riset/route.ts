@@ -1,5 +1,9 @@
+import { eq } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
+import { schema } from '@/db';
 import { requireApiAdmin } from '@/lib/admin-api';
+import { mapPolicyBrief, mapSkmaWave } from '@/lib/mappers';
+import { optionalHttpsDocumentUrlSchema } from '@/lib/validation-url';
 
 export async function POST(request: Request) {
   const auth = await requireApiAdmin({ scope: 'aspirasi' });
@@ -13,7 +17,7 @@ export async function POST(request: Request) {
     const recommendationSummary = String(fd.get('recommendationSummary') ?? '').trim();
     const directorateStatus = String(fd.get('directorateStatus') ?? 'diajukan');
     const directorateNote = String(fd.get('directorateNote') ?? '').trim() || null;
-    const file = fd.get('pdf');
+    const rawPdfUrl = String(fd.get('pdfUrl') ?? '').trim();
 
     if (!title || !topic || !recommendationSummary) {
       return NextResponse.json(
@@ -22,51 +26,40 @@ export async function POST(request: Request) {
       );
     }
 
-    let pdfUrl: string | null = null;
-    if (file instanceof File && file.size > 0) {
-      if (file.type !== 'application/pdf') {
-        return NextResponse.json({ error: 'Dokumen harus berformat PDF.' }, { status: 400 });
-      }
-      const p = `policy-briefs/${Date.now()}-${crypto.randomUUID()}.pdf`;
-      const { error: upErr } = await auth.adminDb.storage
-        .from('reports')
-        .upload(p, Buffer.from(await file.arrayBuffer()), {
-          contentType: 'application/pdf',
-          upsert: false,
-        });
-      if (upErr) {
-        return NextResponse.json({ error: 'Gagal mengunggah PDF Policy Brief.' }, { status: 500 });
-      }
-      pdfUrl = auth.adminDb.storage.from('reports').getPublicUrl(p).data.publicUrl;
+    const pdfParsed = optionalHttpsDocumentUrlSchema.safeParse(rawPdfUrl);
+    if (!pdfParsed.success) {
+      return NextResponse.json(
+        { error: pdfParsed.error.issues[0]?.message ?? 'Tautan PDF tidak valid.' },
+        { status: 400 },
+      );
     }
 
-    const { data, error } = await auth.adminDb
-      .from('policy_briefs')
-      .insert({
-        title,
-        topic,
-        recommendation_summary: recommendationSummary,
-        directorate_status: directorateStatus,
-        directorate_note: directorateNote,
-        pdf_url: pdfUrl,
-      })
-      .select('*')
-      .single();
+    const id = crypto.randomUUID();
+    const nowIso = new Date().toISOString();
+    const row = {
+      id,
+      title,
+      topic,
+      recommendationSummary,
+      directorateStatus,
+      directorateNote,
+      pdfUrl: pdfParsed.data,
+      publishedAt: nowIso.slice(0, 10),
+      createdAt: nowIso,
+    };
 
-    if (error || !data) {
-      return NextResponse.json({ error: 'Gagal menyimpan Policy Brief.' }, { status: 500 });
-    }
+    await auth.db.insert(schema.policyBriefs).values(row);
 
     await auth.writeAuditLog({
       actorId: auth.session.userId,
       role: auth.session.profile.role,
       action: 'create_policy_brief',
       tableName: 'policy_briefs',
-      rowId: data.id,
+      rowId: id,
       metadata: { title, topic },
     });
 
-    return NextResponse.json({ item: data }, { status: 201 });
+    return NextResponse.json({ item: mapPolicyBrief(row) }, { status: 201 });
   }
 
   const body = (await request.json()) as {
@@ -84,34 +77,31 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Judul survei SKMA wajib diisi.' }, { status: 400 });
   }
 
-  const { data, error } = await auth.adminDb
-    .from('skma_waves')
-    .insert({
-      wave_number: Number(body.waveNumber || 1),
-      title: body.title.trim(),
-      target_pct: Number(body.targetPct ?? 60),
-      current_pct: Number(body.currentPct ?? 0),
-      survey_url: body.surveyUrl?.trim() || null,
-      is_active: Boolean(body.isActive),
-      notes: body.notes?.trim() || null,
-    })
-    .select('*')
-    .single();
+  const id = crypto.randomUUID();
+  const row = {
+    id,
+    waveNumber: Number(body.waveNumber || 1),
+    title: body.title.trim(),
+    targetPct: Number(body.targetPct ?? 60),
+    currentPct: Number(body.currentPct ?? 0),
+    surveyUrl: body.surveyUrl?.trim() || null,
+    isActive: Boolean(body.isActive),
+    notes: body.notes?.trim() || null,
+    updatedAt: new Date().toISOString(),
+  };
 
-  if (error || !data) {
-    return NextResponse.json({ error: 'Gagal menyimpan gelombang SKMA.' }, { status: 500 });
-  }
+  await auth.db.insert(schema.skmaWaves).values(row);
 
   await auth.writeAuditLog({
     actorId: auth.session.userId,
     role: auth.session.profile.role,
     action: 'create_skma_wave',
     tableName: 'skma_waves',
-    rowId: data.id,
-    metadata: { title: data.title, wave_number: data.wave_number },
+    rowId: id,
+    metadata: { title: row.title, wave_number: row.waveNumber },
   });
 
-  return NextResponse.json({ item: data }, { status: 201 });
+  return NextResponse.json({ item: mapSkmaWave(row) }, { status: 201 });
 }
 
 export async function PATCH(request: Request) {
@@ -127,39 +117,79 @@ export async function PATCH(request: Request) {
     directorateNote?: string;
   };
 
+  if (!body.id) {
+    return NextResponse.json({ error: 'ID wajib diisi.' }, { status: 400 });
+  }
+
+  const nowIso = new Date().toISOString();
   if (body.kind === 'skma') {
-    const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
-    if (typeof body.currentPct === 'number') updates.current_pct = body.currentPct;
-    if (typeof body.isActive === 'boolean') updates.is_active = body.isActive;
-
-    const { data, error } = await auth.adminDb
-      .from('skma_waves')
-      .update(updates)
-      .eq('id', body.id)
-      .select('*')
-      .single();
-    if (error || !data) {
-      return NextResponse.json({ error: 'Gagal memperbarui SKMA.' }, { status: 500 });
+    const existingRows = await auth.db
+      .select()
+      .from(schema.skmaWaves)
+      .where(eq(schema.skmaWaves.id, body.id))
+      .limit(1);
+    if (existingRows.length === 0) {
+      return NextResponse.json({ error: 'Gelombang SKMA tidak ditemukan.' }, { status: 404 });
     }
-    return NextResponse.json({ item: data });
+    const existing = existingRows[0];
+
+    await auth.db
+      .update(schema.skmaWaves)
+      .set({
+        currentPct:
+          typeof body.currentPct === 'number' ? body.currentPct : existing.currentPct,
+        isActive: typeof body.isActive === 'boolean' ? body.isActive : existing.isActive,
+        updatedAt: nowIso,
+      })
+      .where(eq(schema.skmaWaves.id, body.id));
+
+    const updated = await auth.db
+      .select()
+      .from(schema.skmaWaves)
+      .where(eq(schema.skmaWaves.id, body.id))
+      .limit(1);
+
+    await auth.writeAuditLog({
+      actorId: auth.session.userId,
+      role: auth.session.profile.role,
+      action: 'update_skma_wave',
+      tableName: 'skma_waves',
+      rowId: body.id,
+      metadata: {
+        current_pct: updated[0].currentPct,
+        is_active: updated[0].isActive,
+      },
+    });
+
+    return NextResponse.json({ item: mapSkmaWave(updated[0]) });
   }
 
-  const updates: Record<string, unknown> = {};
-  if (body.directorateStatus) updates.directorate_status = body.directorateStatus;
-  if (typeof body.directorateNote === 'string') {
-    updates.directorate_note = body.directorateNote.trim() || null;
+  const existingRows = await auth.db
+    .select()
+    .from(schema.policyBriefs)
+    .where(eq(schema.policyBriefs.id, body.id))
+    .limit(1);
+  if (existingRows.length === 0) {
+    return NextResponse.json({ error: 'Policy Brief tidak ditemukan.' }, { status: 404 });
   }
+  const existing = existingRows[0];
 
-  const { data, error } = await auth.adminDb
-    .from('policy_briefs')
-    .update(updates)
-    .eq('id', body.id)
-    .select('*')
-    .single();
+  await auth.db
+    .update(schema.policyBriefs)
+    .set({
+      directorateStatus: body.directorateStatus ?? existing.directorateStatus,
+      directorateNote:
+        typeof body.directorateNote === 'string'
+          ? body.directorateNote.trim() || null
+          : existing.directorateNote,
+    })
+    .where(eq(schema.policyBriefs.id, body.id));
 
-  if (error || !data) {
-    return NextResponse.json({ error: 'Gagal memperbarui status Policy Brief.' }, { status: 500 });
-  }
+  const updated = await auth.db
+    .select()
+    .from(schema.policyBriefs)
+    .where(eq(schema.policyBriefs.id, body.id))
+    .limit(1);
 
   await auth.writeAuditLog({
     actorId: auth.session.userId,
@@ -167,10 +197,10 @@ export async function PATCH(request: Request) {
     action: 'update_policy_brief',
     tableName: 'policy_briefs',
     rowId: body.id,
-    metadata: updates,
+    metadata: { directorate_status: updated[0].directorateStatus },
   });
 
-  return NextResponse.json({ item: data });
+  return NextResponse.json({ item: mapPolicyBrief(updated[0]) });
 }
 
 export async function DELETE(request: Request) {
@@ -184,10 +214,10 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: 'ID wajib diisi.' }, { status: 400 });
   }
 
-  const table = kind === 'skma' ? 'skma_waves' : 'policy_briefs';
-  const { error } = await auth.adminDb.from(table).delete().eq('id', id);
-  if (error) {
-    return NextResponse.json({ error: 'Gagal menghapus item riset.' }, { status: 500 });
+  if (kind === 'skma') {
+    await auth.db.delete(schema.skmaWaves).where(eq(schema.skmaWaves.id, id));
+  } else {
+    await auth.db.delete(schema.policyBriefs).where(eq(schema.policyBriefs.id, id));
   }
 
   return NextResponse.json({ ok: true });

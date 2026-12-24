@@ -1,25 +1,27 @@
+import { asc, desc } from 'drizzle-orm';
+import { getDb, schema } from '@/db';
 import { AdminNav } from '@/components/admin/AdminNav';
 import { AdminRisetClient } from '@/components/admin/AdminRisetClient';
 import { requireAdmin } from '@/lib/auth';
-import { createAdminSupabaseClient } from '@/lib/supabase/admin';
+import { mapPolicyBrief, mapSkmaWave } from '@/lib/mappers';
 import type { PolicyBrief, SkmaWave } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminRisetPage() {
   const session = await requireAdmin({ scope: 'aspirasi' });
-  const adminDb = createAdminSupabaseClient();
+  const db = await getDb();
 
   let waves: SkmaWave[] = [];
   let briefs: PolicyBrief[] = [];
 
-  if (adminDb) {
-    const [wRes, bRes] = await Promise.all([
-      adminDb.from('skma_waves').select('*').order('wave_number', { ascending: true }),
-      adminDb.from('policy_briefs').select('*').order('published_at', { ascending: false }),
+  if (db) {
+    const [wRows, bRows] = await Promise.all([
+      db.select().from(schema.skmaWaves).orderBy(asc(schema.skmaWaves.waveNumber)),
+      db.select().from(schema.policyBriefs).orderBy(desc(schema.policyBriefs.publishedAt)),
     ]);
-    waves = (wRes.data ?? []) as SkmaWave[];
-    briefs = (bRes.data ?? []) as PolicyBrief[];
+    waves = wRows.map(mapSkmaWave);
+    briefs = bRows.map(mapPolicyBrief);
   }
 
   return (

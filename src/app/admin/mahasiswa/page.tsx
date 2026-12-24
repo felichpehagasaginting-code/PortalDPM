@@ -1,29 +1,30 @@
+import { asc, eq } from 'drizzle-orm';
+import { getDb, schema } from '@/db';
 import { AdminNav } from '@/components/admin/AdminNav';
 import { AdminMahasiswaClient } from '@/components/admin/AdminMahasiswaClient';
-import { requireAdmin } from '@/lib/auth';
+import { mapAdminProfileRow, requireAdmin } from '@/lib/auth';
 import { getPortalMeta } from '@/lib/data';
-import { createAdminSupabaseClient } from '@/lib/supabase/admin';
 import type { AdminProfile } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminMahasiswaPage() {
   const session = await requireAdmin({ roles: ['superadmin'] });
-  const [meta, adminDb] = await Promise.all([getPortalMeta(), createAdminSupabaseClient()]);
+  const [meta, db] = await Promise.all([getPortalMeta(), getDb()]);
 
   let studentCount = 0;
   let admins: AdminProfile[] = [];
 
-  if (adminDb) {
-    const [studRes, admRes] = await Promise.all([
-      adminDb
-        .from('active_students')
-        .select('nim_hash', { count: 'exact', head: true })
-        .eq('is_active', true),
-      adminDb.from('admin_profiles').select('*').order('created_at', { ascending: true }),
+  if (db) {
+    const [studRows, admRows] = await Promise.all([
+      db
+        .select({ nimHash: schema.activeStudents.nimHash })
+        .from(schema.activeStudents)
+        .where(eq(schema.activeStudents.isActive, true)),
+      db.select().from(schema.adminProfiles).orderBy(asc(schema.adminProfiles.createdAt)),
     ]);
-    studentCount = studRes.count ?? 0;
-    admins = (admRes.data ?? []) as AdminProfile[];
+    studentCount = studRows.length;
+    admins = admRows.map(mapAdminProfileRow);
   }
 
   return (

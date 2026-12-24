@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
+import { BotanicalSprig } from '@/components/botanical/BotanicalSprig';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { getPortalMeta } from '@/lib/data';
 
@@ -10,7 +11,7 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: 'Bantuan & Kamus Istilah',
   description:
-    'Panduan penggunaan portal Parlemen Aksara: istilah JDIH, PROLEGMAS, DIM, KPI, cara melacak aspirasi, dan arti status regulasi.',
+    'Panduan penggunaan portal Parlemen Chronicles: istilah JDIH, PROLEGMAS, DIM, KPI, cara melacak aspirasi, dan arti status regulasi.',
 };
 
 const GLOSSARY = [
@@ -95,12 +96,17 @@ export default async function BantuanPage() {
         <div className="wrap max-w-[960px]">
           <Breadcrumbs items={[{ label: 'Bantuan' }]} />
 
-          <p className="mb-2 text-[0.9rem] font-medium text-[var(--redam)]">
-            Pusat bantuan Parlemen Aksara
-          </p>
-          <h1 className="text-[clamp(2.5rem,6vw,5rem)] leading-none">
-            Bantuan dan kamus istilah
-          </h1>
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="mb-2 text-[0.9rem] font-medium text-[var(--redam)]">
+                Pusat bantuan Parlemen Chronicles
+              </p>
+              <h1 className="text-[clamp(2.5rem,6vw,5rem)] leading-none">
+                Bantuan dan kamus istilah
+              </h1>
+            </div>
+            <BotanicalSprig size={64} className="shrink-0" />
+          </div>
           <p className="mt-4 max-w-[62ch] text-[var(--redam)]">
             Semua penjelasan singkat untuk memakai portal tanpa harus menebak istilah internal DPM.
             Kalau ada yang belum terjawab, hubungi sekretariat di bagian bawah halaman.

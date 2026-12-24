@@ -1,5 +1,6 @@
+import { and, eq } from 'drizzle-orm';
+import { getDb, schema } from '@/db';
 import { hashNim, normalizeNim } from '@/lib/crypto';
-import { createAdminSupabaseClient } from '@/lib/supabase/admin';
 import { nimSchema } from '@/lib/validation';
 
 export interface NimCheckResult {
@@ -14,40 +15,49 @@ export async function validateActiveStudentNim(rawNim: string): Promise<NimCheck
   if (!parsed.success) {
     return {
       valid: false,
-      error: parsed.error.issues[0]?.message ?? 'NIM tidak valid. Periksa 9 digit NIM di kartu mahasiswamu.',
+      error:
+        parsed.error.issues[0]?.message ??
+        'NIM tidak valid. Periksa 9 digit NIM di kartu mahasiswamu.',
     };
   }
 
   const normalized = parsed.data;
   const nimHash = hashNim(normalized);
 
-  const admin = createAdminSupabaseClient();
-  if (!admin) {
+  const db = await getDb();
+  if (!db) {
     return {
       valid: false,
-      error: 'Layanan verifikasi NIM belum aktif. Hubungi Badan TI DPM.',
+      error: 'Layanan verifikasi NIM belum terhubung ke database D1.',
     };
   }
 
-  const { data: setting } = await admin
-    .from('site_settings')
-    .select('value')
-    .eq('key', 'portal_meta')
-    .maybeSingle();
+  const settingRows = await db
+    .select({ valueJson: schema.siteSettings.valueJson })
+    .from(schema.siteSettings)
+    .where(eq(schema.siteSettings.key, 'portal_meta'))
+    .limit(1);
 
-  const strictWhitelist = Boolean(
-    (setting?.value as Record<string, unknown> | undefined)?.strict_nim_whitelist ?? true,
-  );
+  let strictWhitelist = true;
+  if (settingRows.length > 0) {
+    try {
+      const parsedMeta = JSON.parse(settingRows[0].valueJson) as Record<string, unknown>;
+      strictWhitelist = Boolean(parsedMeta.strict_nim_whitelist ?? true);
+    } catch {
+      strictWhitelist = true;
+    }
+  }
 
   if (strictWhitelist) {
-    const { data: student } = await admin
-      .from('active_students')
-      .select('nim_hash, is_active')
-      .eq('nim_hash', nimHash)
-      .eq('is_active', true)
-      .maybeSingle();
+    const studentRows = await db
+      .select({ nimHash: schema.activeStudents.nimHash })
+      .from(schema.activeStudents)
+      .where(
+        and(eq(schema.activeStudents.nimHash, nimHash), eq(schema.activeStudents.isActive, true)),
+      )
+      .limit(1);
 
-    if (!student) {
+    if (studentRows.length === 0) {
       return {
         valid: false,
         error:

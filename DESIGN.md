@@ -1,9 +1,20 @@
-# DESIGN.md — Parlemen Aksara
+# DESIGN.md — Parlemen Chronicles
 
 Portal DPM Politeknik Kelapa Sawit Citra Widya Edukasi, periode 2026–2027.
-Versi 2.0. Menggantikan DESIGN.md versi "Civic Editorial".
+Versi 2.1 (Rebrand ke **Parlemen Chronicles**, wordmark botani `chronicles` + palet hibrida Butter di Hero/Footer/Studio).
 
 Dokumen ini dibaca oleh developer dan AI coding agent. Kalau ada konflik antara dokumen ini dan insting default, **dokumen ini menang**.
+
+## Pembaruan v2.1 (Chronicles & Botanical Typography)
+
+- **Identitas resmi:** `Parlemen Chronicles` (header, metadata, OG image, admin nav, bantuan, tagar `#ParlemenChronicles`), wordmark visual **`chronicles`** huruf kecil di Hero Beranda, Footer, dan `/studio`.
+- **Palet terpadu (Linen + Field, seluruh portal):**
+  - **Utama (Linen):** `--kertas` `#F1EBE0`, `--lembar` `#FBF7F0`, `--garis` `#D7CEC0`, `--tinta` `#1E1B18` (14.45:1), `--redam` `#554E45` (6.91:1), `--butter-daun` `#5E6B4E` (4.80:1).
+  - **Section gelap (Field):** `--pelepah` `#22301F`, teks `#F6F1E6` (12.34:1), penanda peringatan `#FFAB85` (7.56:1).
+  - **Aksen poppy:** `--buah` `#D9472B` (grafis/bunga), `--buah-teks` `#A8341F` (teks/CTA, kontras 5.57:1 di atas Linen & 5.87:1 dengan teks `#F6F1E6`).
+  - **Bonus `/studio`:** 10 palet tetap tersedia (default **Linen**, **Butter `#F6E7B8`** tetap tersedia untuk poster/kampanye).
+- **Font wordmark tambahan:** `Playfair Display` 600 Latin woff2 (`23.2 KB`, `preload: false`, `--font-serif`) khusus untuk wordmark/canvas `chronicles` dan `/studio`. Judul lain dan teks isi tetap `Bricolage Grotesque` + `Plus Jakarta Sans` (tanpa font mono).
+- **Aksen botani ringan:** Halaman dalam memakai `<BotanicalSprig />` inline SVG statis (0 JS runtime). Footer memakai `<ChroniclesFooterMark />` 1 frame statis (tanpa loop animasi).
 
 ---
 

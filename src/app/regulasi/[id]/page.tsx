@@ -6,8 +6,10 @@ import { Footer } from '@/components/layout/Footer';
 import { LevelGlyph } from '@/components/regulasi/LevelGlyph';
 import { CopyVerificationLink } from '@/components/regulasi/CopyVerificationLink';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
+import { eq } from 'drizzle-orm';
+import { getDb, schema } from '@/db';
 import { getPortalMeta } from '@/lib/data';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { mapRegulation } from '@/lib/mappers';
 import { REGULATION_LEVEL_LABELS } from '@/lib/validation';
 import type { Bill, Regulation, RegulationStatus } from '@/types/database';
 
@@ -20,42 +22,64 @@ const STATUS_META: Record<RegulationStatus, { label: string; colorClass: string 
 };
 
 async function getRegulationDetail(id: string) {
-  const supabase = await createServerSupabaseClient();
-  if (!supabase) return null;
+  const db = await getDb();
+  if (!db) return null;
 
-  const { data: regulation } = await supabase
-    .from('regulations')
-    .select('*')
-    .eq('id', id)
-    .maybeSingle<Regulation>();
+  const regRows = await db
+    .select()
+    .from(schema.regulations)
+    .where(eq(schema.regulations.id, id))
+    .limit(1);
 
-  if (!regulation) return null;
+  if (regRows.length === 0) return null;
+  const regulation = mapRegulation(regRows[0]);
 
-  const [supersedesRes, supersededByRes, sourceBillRes] = await Promise.all([
+  const [supersedesRows, supersededByRows, sourceBillRows] = await Promise.all([
     regulation.supersedes_regulation_id
-      ? supabase
-          .from('regulations')
-          .select('id, doc_number, title, status')
-          .eq('id', regulation.supersedes_regulation_id)
-          .maybeSingle<Pick<Regulation, 'id' | 'doc_number' | 'title' | 'status'>>()
-      : Promise.resolve({ data: null }),
-    supabase
-      .from('regulations')
-      .select('id, doc_number, title, status')
-      .eq('supersedes_regulation_id', regulation.id)
-      .maybeSingle<Pick<Regulation, 'id' | 'doc_number' | 'title' | 'status'>>(),
-    supabase
-      .from('bills')
-      .select('id, slug, title, stage')
-      .eq('resulting_regulation_id', regulation.id)
-      .maybeSingle<Pick<Bill, 'id' | 'slug' | 'title' | 'stage'>>(),
+      ? db
+          .select({
+            id: schema.regulations.id,
+            doc_number: schema.regulations.docNumber,
+            title: schema.regulations.title,
+            status: schema.regulations.status,
+          })
+          .from(schema.regulations)
+          .where(eq(schema.regulations.id, regulation.supersedes_regulation_id))
+          .limit(1)
+      : Promise.resolve([]),
+    db
+      .select({
+        id: schema.regulations.id,
+        doc_number: schema.regulations.docNumber,
+        title: schema.regulations.title,
+        status: schema.regulations.status,
+      })
+      .from(schema.regulations)
+      .where(eq(schema.regulations.supersedesRegulationId, regulation.id))
+      .limit(1),
+    db
+      .select({
+        id: schema.bills.id,
+        slug: schema.bills.slug,
+        title: schema.bills.title,
+        stage: schema.bills.stage,
+      })
+      .from(schema.bills)
+      .where(eq(schema.bills.resultingRegulationId, regulation.id))
+      .limit(1),
   ]);
 
   return {
     regulation,
-    supersedes: supersedesRes.data ?? null,
-    supersededBy: supersededByRes.data ?? null,
-    sourceBill: sourceBillRes.data ?? null,
+    supersedes: supersedesRows[0]
+      ? (supersedesRows[0] as Pick<Regulation, 'id' | 'doc_number' | 'title' | 'status'>)
+      : null,
+    supersededBy: supersededByRows[0]
+      ? (supersededByRows[0] as Pick<Regulation, 'id' | 'doc_number' | 'title' | 'status'>)
+      : null,
+    sourceBill: sourceBillRows[0]
+      ? (sourceBillRows[0] as Pick<Bill, 'id' | 'slug' | 'title' | 'stage'>)
+      : null,
   };
 }
 
@@ -77,7 +101,7 @@ export async function generateMetadata({
     title: `${regulation.doc_number} — ${regulation.title}`,
     description:
       regulation.summary ||
-      `${levelLabel} (${stLabel}) — JDIH Parlemen Aksara DPM Poltek CWE.`,
+      `${levelLabel} (${stLabel}) — JDIH Parlemen Chronicles DPM Poltek CWE.`,
     openGraph: {
       title: `${regulation.title} [${stLabel}]`,
       description: `${levelLabel} · ${regulation.doc_number} — Disahkan ${regulation.enacted_at}`,
@@ -146,7 +170,7 @@ export default async function RegulationDetailPage({
             <div className="card-flat p-6">
               <h2 className="disp text-[1.25rem]">Verifikasi dokumen resmi</h2>
               <p className="mt-2 text-[0.92rem] text-[var(--redam)]">
-                Halaman ini adalah catatan resmi repositori JDIH Parlemen Aksara. Pastikan status
+                Halaman ini adalah catatan resmi repositori JDIH Parlemen Chronicles. Pastikan status
                 peraturan masih bertanda <strong>Berlaku</strong> sebelum dijadikan rujukan.
               </p>
               <p className="tabular mt-3 text-[0.82rem] text-[var(--redam)]">

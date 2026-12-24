@@ -1,23 +1,25 @@
+import { desc } from 'drizzle-orm';
+import { getDb, schema } from '@/db';
 import { AdminNav } from '@/components/admin/AdminNav';
 import { AdminAuditClient } from '@/components/admin/AdminAuditClient';
 import { requireAdmin } from '@/lib/auth';
-import { createAdminSupabaseClient } from '@/lib/supabase/admin';
+import { mapAuditLog } from '@/lib/mappers';
 import type { AuditLog } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminAuditPage() {
   const session = await requireAdmin({ roles: ['superadmin', 'bk_viewer'] });
-  const adminDb = createAdminSupabaseClient();
+  const db = await getDb();
 
   let logs: AuditLog[] = [];
-  if (adminDb) {
-    const { data } = await adminDb
-      .from('audit_logs')
-      .select('*')
-      .order('at', { ascending: false })
+  if (db) {
+    const rows = await db
+      .select()
+      .from(schema.auditLogs)
+      .orderBy(desc(schema.auditLogs.at))
       .limit(300);
-    logs = (data ?? []) as AuditLog[];
+    logs = rows.map(mapAuditLog);
   }
 
   return (

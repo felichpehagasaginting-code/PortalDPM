@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
+import { ChroniclesHeroCanvas } from '@/components/botanical/ChroniclesHeroCanvas';
 import { LevelGlyph } from '@/components/regulasi/LevelGlyph';
 import type { HomeSummaryData } from '@/lib/data';
 import type { EventCategory } from '@/types/database';
@@ -228,11 +229,8 @@ export function HomeExperience({ data }: { data: HomeSummaryData }) {
 
         gsap
           .timeline({ defaults: { ease: 'expo.out' } })
-          .from('.hero .line > span', { yPercent: 110, duration: 0.9, stagger: 0.1 })
-          .from('.aksara-line path', { strokeDashoffset: 1, duration: 0.55, ease: 'power2.out' }, '-=0.35')
-          .from('.frond path', { strokeDashoffset: 1, duration: 1.5, ease: 'power2.inOut' }, 0.2)
-          .from('.hero-fade', { autoAlpha: 0, y: 16, duration: 0.7, stagger: 0.08 }, '-=0.9')
-          .add(animateCounters, '-=0.6');
+          .from('.hero-fade', { autoAlpha: 0, y: 16, duration: 0.7, stagger: 0.08 })
+          .add(animateCounters, '-=0.5');
 
         const mm = gsap.matchMedia();
         mm.add({ d: '(min-width: 768px)', m: '(max-width: 767px)' }, (mCtx) => {
@@ -254,8 +252,8 @@ export function HomeExperience({ data }: { data: HomeSummaryData }) {
             });
           });
 
-          gsap.to('.hero h1', {
-            y: () => -window.innerHeight * (mob ? 0.05 : 0.1),
+          gsap.to('.hero-brand-wrap', {
+            y: () => -window.innerHeight * (mob ? 0.04 : 0.08),
             ease: 'none',
             scrollTrigger: {
               trigger: '.hero',
@@ -280,7 +278,7 @@ export function HomeExperience({ data }: { data: HomeSummaryData }) {
               })
               .to(
                 '.manifesto-section',
-                { backgroundColor: '#0F3B2A', color: '#EEF1EB', duration: 0.25, ease: 'none' },
+                { backgroundColor: '#22301F', color: '#F6F1E6', duration: 0.25, ease: 'none' },
                 0,
               )
               .fromTo(
@@ -292,13 +290,15 @@ export function HomeExperience({ data }: { data: HomeSummaryData }) {
           }
 
           // KPI bars entrance
-          gsap.from('.trk i', {
-            scaleX: 0,
-            duration: 1.1,
-            ease: 'expo.out',
-            stagger: 0.08,
-            scrollTrigger: { trigger: '.angka-section', start: 'top 65%' },
-          });
+          if (rootRef.current?.querySelector('.trk i')) {
+            gsap.from('.trk i', {
+              scaleX: 0,
+              duration: 1.1,
+              ease: 'expo.out',
+              stagger: 0.08,
+              scrollTrigger: { trigger: '.angka-section', start: 'top 65%' },
+            });
+          }
 
           // 4. Lima Misi (Pin 2 + Horizontal scroll)
           const track = rootRef.current?.querySelector<HTMLElement>('.misi-track');
@@ -390,20 +390,22 @@ export function HomeExperience({ data }: { data: HomeSummaryData }) {
           });
 
           // 8. Footer wordmark reveal parallax
-          gsap.fromTo(
-            '.fw',
-            { yPercent: 25 },
-            {
-              yPercent: 0,
-              ease: 'none',
-              scrollTrigger: {
-                trigger: '.asp-section',
-                start: 'bottom bottom',
-                end: 'bottom top',
-                scrub: true,
+          if (document.querySelector('.fw')) {
+            gsap.fromTo(
+              '.fw',
+              { yPercent: 25 },
+              {
+                yPercent: 0,
+                ease: 'none',
+                scrollTrigger: {
+                  trigger: '.asp-section',
+                  start: 'bottom bottom',
+                  end: 'bottom top',
+                  scrub: true,
+                },
               },
-            },
-          );
+            );
+          }
         });
       }, rootRef);
 
@@ -434,68 +436,45 @@ export function HomeExperience({ data }: { data: HomeSummaryData }) {
   return (
     <div ref={rootRef}>
       <div id="scroll-progress" className="progress-top" aria-hidden="true" />
-      <Header fixed />
+      <Header fixed tone="butter" />
 
       <main id="isi" tabIndex={-1} className="home-main">
-        {/* 1. Hero */}
-        <section className="hero relative flex min-h-[100svh] flex-col justify-end overflow-hidden bg-[var(--kertas)] pb-7 pt-28">
-          <svg
-            className="frond pointer-events-none absolute -right-[6%] top-[6%] h-[84%] w-auto fill-none stroke-[#BCC8B8]"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            data-speed="0.8"
-            viewBox="0 0 400 600"
-            aria-hidden="true"
-          >
-            <path
-              pathLength="1"
-              d="M200 590C192 420 215 200 262 14M206 500q-55-35-110-5M206 500q55-35 105-5M213 440q-50-35-100-5M213 440q50-35 95-5M221 380q-45-33-90-5M221 380q45-33 85-5M228 320q-40-30-80-5M228 320q40-30 75-5M236 260q-35-28-70-5M236 260q35-28 65-5M243 200q-30-25-60-5M243 200q30-25 55-5M250 140q-25-22-50-5M250 140q25-22 45-5M257 80q-20-18-40-5M257 80q20-18 35-5"
-            />
-          </svg>
+        {/* 1. Hero — nuansa Linen & tipografi botani Chronicles */}
+        <section className="hero relative flex min-h-[100svh] flex-col justify-between overflow-hidden border-b border-[var(--butter-garis)] bg-[var(--butter)] pb-8 pt-24 text-[var(--butter-tinta)]">
+          <div className="wrap relative flex w-full flex-1 flex-col justify-center">
+            <p className="hero-fade mb-2 text-[0.95rem] font-medium text-[var(--butter-redam)]">
+              Catatan terbuka DPM Poltek CWE, periode {data.meta.periode}
+            </p>
+
+            <div className="hero-brand-wrap -mx-2 sm:mx-0">
+              <ChroniclesHeroCanvas />
+            </div>
+
+            <p className="hero-fade mt-1 text-[0.82rem] font-medium text-[var(--butter-redam)]">
+              Ketuk area ini untuk memanggil kupu-kupu, ketuk ganda untuk menanam bunga.
+            </p>
+          </div>
 
           <div className="wrap relative w-full">
-            <p className="hero-fade mb-3 text-[0.95rem] font-medium text-[var(--redam)]">
-              DPM Politeknik Kelapa Sawit Citra Widya Edukasi, Periode {data.meta.periode}
-            </p>
-            <h1
-              className="text-[clamp(3.75rem,15vw,14rem)] font-extrabold leading-[0.88] tracking-[-0.045em]"
-              style={{ fontVariationSettings: '"wdth" 80' }}
-            >
-              <span className="line">
-                <span>Parlemen</span>
-              </span>
-              <span className="line">
-                <span className="relative inline-block">
-                  Aksara
-                  <svg
-                    className="aksara-line mt-[0.04em] block h-3 w-full overflow-visible fill-none stroke-[var(--buah)]"
-                    strokeWidth="3"
-                    strokeLinecap="round"
-                    viewBox="0 0 320 12"
-                    preserveAspectRatio="none"
-                    aria-hidden="true"
-                  >
-                    <path pathLength="1" d="M2 8 Q160 2 318 7" />
-                  </svg>
-                </span>
-              </span>
-            </h1>
-
-            <div className="mt-8 grid gap-5 md:grid-cols-[5fr_7fr] md:items-end">
-              <p className="hero-fade max-w-[34ch] text-[1.15rem] leading-[1.5]">
-                Aturan kampus yang tertulis, terbuka, dan bisa dicek siapa saja.
+            <div className="mt-4 grid gap-5 md:grid-cols-[5fr_7fr] md:items-end">
+              <p className="hero-fade max-w-[38ch] text-[1.12rem] leading-[1.5]">
+                Aturan kampus, suara mahasiswa, dan catatan kerja kami. Ditulis terbuka supaya bisa
+                kamu cek kapan saja.
               </p>
-              <div className="hero-fade flex flex-wrap gap-3">
-                <Link href="/regulasi" className="btn btn-p">
+              <div className="hero-fade flex flex-wrap items-center gap-3">
+                <Link href="/regulasi" className="btn btn-butter-p">
                   Cari regulasi
                 </Link>
-                <Link href="/aspirasi" className="btn btn-a">
+                <Link href="/aspirasi" className="btn btn-butter-a">
                   Sampaikan aspirasi
+                </Link>
+                <Link href="/studio" className="btn btn-butter-s">
+                  Studio Chronicles
                 </Link>
               </div>
             </div>
 
-            <div className="hero-fade mt-8 grid grid-cols-2 gap-4 border-t border-[var(--tinta)] pt-4 md:grid-cols-4">
+            <div className="hero-fade mt-7 grid grid-cols-2 gap-4 border-t border-[var(--butter-tinta)] pt-4 md:grid-cols-4">
               <div>
                 <b
                   className="stat-val disp tabular block text-[clamp(1.6rem,3.4vw,2.8rem)] leading-none"
@@ -503,7 +482,9 @@ export function HomeExperience({ data }: { data: HomeSummaryData }) {
                 >
                   {formatStat(data.activeRegulationsCount)}
                 </b>
-                <span className="text-[0.85rem] text-[var(--redam)]">regulasi aktif di JDIH</span>
+                <span className="text-[0.85rem] text-[var(--butter-redam)]">
+                  regulasi aktif di JDIH
+                </span>
               </div>
               <div>
                 <b
@@ -515,7 +496,7 @@ export function HomeExperience({ data }: { data: HomeSummaryData }) {
                     ? `${data.passedBillsCount} / ${data.totalPriorityBills}`
                     : 'Belum ada data'}
                 </b>
-                <span className="text-[0.85rem] text-[var(--redam)]">
+                <span className="text-[0.85rem] text-[var(--butter-redam)]">
                   RUU prioritas disahkan
                 </span>
               </div>
@@ -527,7 +508,7 @@ export function HomeExperience({ data }: { data: HomeSummaryData }) {
                 >
                   {formatStat(data.respondedWithin48hPct, '%')}
                 </b>
-                <span className="text-[0.85rem] text-[var(--redam)]">
+                <span className="text-[0.85rem] text-[var(--butter-redam)]">
                   aspirasi dibalas dalam 48 jam
                 </span>
               </div>
@@ -539,7 +520,7 @@ export function HomeExperience({ data }: { data: HomeSummaryData }) {
                 >
                   {formatStat(data.avgKpiScore, '', 1)}
                 </b>
-                <span className="text-[0.85rem] text-[var(--redam)]">
+                <span className="text-[0.85rem] text-[var(--butter-redam)]">
                   rata-rata skor KPI program kerja
                 </span>
               </div>
@@ -581,7 +562,7 @@ export function HomeExperience({ data }: { data: HomeSummaryData }) {
                 </p>
 
                 {data.activeConsultationBill && (
-                  <div className="mt-8 rounded-[12px] bg-[var(--buah)] p-5 text-[var(--tinta)]">
+                  <div className="mt-8 rounded-[12px] bg-[var(--butter-poppy-teks)] p-5 text-[#F6F1E6]">
                     <p className="text-[0.85rem] font-semibold">
                       Uji publik aktif, sisa {data.activeConsultationBill.daysLeft} hari
                     </p>
@@ -620,7 +601,7 @@ export function HomeExperience({ data }: { data: HomeSummaryData }) {
                             <span>{row.label}</span>
                             <span>{row.val}</span>
                           </div>
-                          <div className="trk relative h-2 rounded bg-[rgba(238,241,235,0.18)]">
+                          <div className="trk relative h-2 rounded bg-[rgba(251,244,220,0.2)]">
                             <i
                               className="block h-full origin-left rounded bg-[var(--kertas)]"
                               style={{ width: `${Math.min(100, Math.max(0, row.val))}%` }}
@@ -633,12 +614,12 @@ export function HomeExperience({ data }: { data: HomeSummaryData }) {
                         </div>
                       ))}
                     </div>
-                    <span className="mt-3 ml-[65%] inline-block -translate-x-1/2 text-[0.8rem] text-[#FF9A6E]">
+                    <span className="mt-3 ml-[65%] inline-block -translate-x-1/2 text-[0.8rem] text-[#FFAB85]">
                       Batas lulus 65
                     </span>
                   </>
                 ) : (
-                  <div className="rounded-[12px] border border-[rgba(238,241,235,0.28)] p-6">
+                  <div className="rounded-[12px] border border-[rgba(251,244,220,0.28)] p-6">
                     <p className="max-w-[50ch] opacity-90">
                       Belum ada data evaluasi KPI yang diterbitkan untuk periode {data.meta.periode}.
                       Penilaian kuartalan dihitung otomatis berdasarkan bobot GBHPK 25%, Anggaran
@@ -679,7 +660,7 @@ export function HomeExperience({ data }: { data: HomeSummaryData }) {
                                 {warn ? 'Perlu pembinaan' : 'Lulus'} ({item.count} program)
                               </small>
                             </div>
-                            <div className="trk relative h-2 rounded bg-[rgba(238,241,235,0.18)]">
+                            <div className="trk relative h-2 rounded bg-[rgba(251,244,220,0.2)]">
                               <i
                                 className={`block h-full origin-left rounded ${
                                   warn ? 'bg-[var(--buah)]' : 'bg-[var(--kertas)]'
@@ -693,7 +674,7 @@ export function HomeExperience({ data }: { data: HomeSummaryData }) {
                             </div>
                             <b
                               className={`disp tabular text-right text-[1.05rem] ${
-                                warn ? 'text-[#FF9A6E]' : ''
+                                warn ? 'text-[#FFAB85]' : ''
                               }`}
                             >
                               {item.avgTotal.toLocaleString('id-ID', {
@@ -754,14 +735,14 @@ export function HomeExperience({ data }: { data: HomeSummaryData }) {
           </div>
         </section>
 
-        {/* 4B. Lima Aksara Hukum (Sticky kiri, tanpa pin ke-4 agar tetap patuh DESIGN.md) */}
+        {/* 4B. Lima Hierarki Hukum (Sticky kiri, tanpa pin ke-4 agar tetap patuh DESIGN.md) */}
         <section
           className="border-t border-[var(--garis)] bg-[var(--kertas)] py-[clamp(80px,11vw,150px)]"
           id="hierarki"
         >
           <div className="wrap grid gap-10 md:grid-cols-[5fr_7fr] md:gap-16">
             <div className="md:sticky md:top-24 md:self-start">
-              <h2 className="text-[clamp(2rem,4.5vw,3.5rem)]">Lima aksara hukum, satu arsip.</h2>
+              <h2 className="text-[clamp(2rem,4.5vw,3.5rem)]">Lima hierarki hukum, satu arsip.</h2>
               <p className="mt-4 max-w-[40ch] text-[var(--redam)]">
                 Setiap dokumen JDIH memiliki kedudukan yang jelas, dari konstitusi mahasiswa
                 hingga keputusan operasional.
@@ -1066,27 +1047,27 @@ export function HomeExperience({ data }: { data: HomeSummaryData }) {
           </div>
         </section>
 
-        {/* 7. Aspirasi (blok penuh --buah + zona aman pelapor + ilustrasi pelacak) */}
+        {/* 7. Aspirasi (blok penuh poppy gelap hangat + zona aman pelapor + ilustrasi pelacak) */}
         <section
-          className="asp-section bg-[var(--buah)] py-[clamp(80px,12vw,160px)] text-[var(--tinta)]"
+          className="asp-section bg-[var(--butter-poppy-teks)] py-[clamp(80px,12vw,160px)] text-[#F6F1E6]"
           id="aspirasi"
         >
           <div className="wrap">
             <h2 className="max-w-[14ch] text-[clamp(2.6rem,8vw,7rem)] leading-[0.95] tracking-[-0.04em]">
               <span className="line">
-                <span>Ada masalah di asrama,</span>
+                <span>Ada ganjalan di asrama,</span>
               </span>
               <span className="line">
                 <span>lab, atau PKL?</span>
               </span>
               <span className="line">
-                <span>Laporkan.</span>
+                <span>Cerita di sini.</span>
               </span>
             </h2>
 
             <div className="mt-10 grid gap-7 md:grid-cols-2 md:items-end">
               <div>
-                <Link href="/aspirasi" className="btn btn-p">
+                <Link href="/aspirasi" className="btn btn-butter-p">
                   Sampaikan aspirasi
                 </Link>
                 <p className="mt-3 text-[0.9rem]">
@@ -1097,7 +1078,7 @@ export function HomeExperience({ data }: { data: HomeSummaryData }) {
               <div>
                 <form className="flex gap-2" onSubmit={handleTrackSubmit}>
                   <input
-                    className="field-input flex-1 border-[var(--tinta)] bg-[var(--lembar)]"
+                    className="field-input flex-1 border-[var(--tinta)] bg-[var(--lembar)] text-[var(--tinta)]"
                     aria-label="Kode tiket aspirasi"
                     name="ticketCode"
                     placeholder="ASP-2026-0001"
@@ -1108,7 +1089,7 @@ export function HomeExperience({ data }: { data: HomeSummaryData }) {
                     value={ticketInput}
                     onChange={(e) => setTicketInput(e.target.value)}
                   />
-                  <button className="btn btn-s shrink-0" type="submit">
+                  <button className="btn btn-cream-s shrink-0" type="submit">
                     Lacak tiket
                   </button>
                 </form>
@@ -1128,7 +1109,7 @@ export function HomeExperience({ data }: { data: HomeSummaryData }) {
             </div>
 
             {/* Zona aman pelapor & ilustrasi alur tiket */}
-            <div className="mt-12 grid gap-8 border-t border-[rgba(20,33,26,0.35)] pt-9 md:grid-cols-2 md:gap-12">
+            <div className="mt-12 grid gap-8 border-t border-[rgba(246,241,230,0.35)] pt-9 md:grid-cols-2 md:gap-12">
               <div>
                 <h3 className="text-[1.15rem] font-semibold">Zona aman pelapor</h3>
                 <ul className="mt-4 list-none space-y-3.5 p-0 text-[0.94rem]">
@@ -1150,7 +1131,7 @@ export function HomeExperience({ data }: { data: HomeSummaryData }) {
               </div>
 
               <div>
-                <div className="rounded-[12px] border border-[var(--tinta)] bg-[var(--lembar)] p-6">
+                <div className="rounded-[12px] border border-[var(--tinta)] bg-[var(--lembar)] p-6 text-[var(--tinta)]">
                   <div className="flex items-center justify-between gap-2">
                     <span className="disp tabular text-[1.05rem] font-bold">ASP-2026-0001</span>
                     <span className="rounded-[6px] border border-[var(--pelepah)] px-2 py-1 text-[0.78rem] font-semibold text-[var(--pelepah)]">

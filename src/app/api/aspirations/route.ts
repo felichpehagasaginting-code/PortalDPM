@@ -1,13 +1,13 @@
+import { eq } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
+import { getDb, schema } from '@/db';
 import { writeAuditLog } from '@/lib/audit';
 import { encryptVaultValue } from '@/lib/crypto';
 import { validateActiveStudentNim } from '@/lib/nim-validator';
+import { allocateTicketCode } from '@/lib/queries/tickets';
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
-import { createAdminSupabaseClient } from '@/lib/supabase/admin';
 import { aspirationCreateSchema } from '@/lib/validation';
-
-const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
-const ALLOWED_IMAGE_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
+import { validateAttachmentForD1 } from '@/lib/validation-url';
 
 export async function POST(request: Request) {
   const ip = getClientIp(request.headers);
@@ -45,10 +45,10 @@ export async function POST(request: Request) {
     );
   }
 
-  const admin = createAdminSupabaseClient();
-  if (!admin) {
+  const db = await getDb();
+  if (!db) {
     return NextResponse.json(
-      { error: 'Layanan aspirasi belum terhubung ke database.' },
+      { error: 'Layanan aspirasi belum terhubung ke database Cloudflare D1.' },
       { status: 503 },
     );
   }
@@ -56,81 +56,71 @@ export async function POST(request: Request) {
   const nimCheck = await validateActiveStudentNim(parsed.data.nim);
   if (!nimCheck.valid || !nimCheck.nimHash || !nimCheck.normalizedNim) {
     return NextResponse.json(
-      { error: nimCheck.error ?? 'NIM tidak ditemukan. Periksa 9 digit NIM di kartu mahasiswamu.' },
+      {
+        error: nimCheck.error ?? 'NIM tidak ditemukan. Periksa 9 digit NIM di kartu mahasiswamu.',
+      },
       { status: 400 },
     );
   }
 
-  let attachmentPath: string | null = null;
+  let attachmentMeta: { mimeType: string; bytes: Buffer; sizeBytes: number } | null = null;
   const file = formData.get('attachment');
   if (file instanceof File && file.size > 0) {
-    if (file.size > MAX_ATTACHMENT_BYTES) {
-      return NextResponse.json(
-        { error: 'Ukuran lampiran foto maksimal 5 MB.' },
-        { status: 400 },
-      );
+    const check = validateAttachmentForD1(file.type, file.size);
+    if (!check.ok) {
+      return NextResponse.json({ error: check.error }, { status: check.status });
     }
-    if (!ALLOWED_IMAGE_MIME.has(file.type)) {
-      return NextResponse.json(
-        { error: 'Format lampiran harus berupa gambar JPG, PNG, atau WebP.' },
-        { status: 400 },
-      );
-    }
-
-    const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
-    const path = `${new Date().getUTCFullYear()}/${crypto.randomUUID()}.${ext}`;
-    const buffer = Buffer.from(await file.arrayBuffer());
-
-    const { error: uploadErr } = await admin.storage
-      .from('aspirations')
-      .upload(path, buffer, {
-        contentType: file.type,
-        upsert: false,
-      });
-
-    if (uploadErr) {
-      return NextResponse.json(
-        { error: 'Gagal mengunggah lampiran foto. Coba kirim ulang tanpa foto atau kompres lagi.' },
-        { status: 500 },
-      );
-    }
-    attachmentPath = path;
+    const bytes = Buffer.from(await file.arrayBuffer());
+    attachmentMeta = { mimeType: file.type, bytes, sizeBytes: bytes.length };
   }
 
-  const { data: inserted, error: insertErr } = await admin
-    .from('aspirations')
-    .insert({
-      category: parsed.data.category,
-      description: parsed.data.description,
-      attachment_url: attachmentPath,
-      is_anonymous: parsed.data.isAnonymous,
-      nim_hash: nimCheck.nimHash,
-    })
-    .select('id, ticket_code, sla_deadline_at')
-    .single();
-
-  if (insertErr || !inserted) {
-    return NextResponse.json(
-      { error: 'Gagal menyimpan aspirasi. Coba ulangi beberapa saat lagi.' },
-      { status: 500 },
-    );
-  }
-
-  const nimEncrypted = encryptVaultValue(nimCheck.normalizedNim);
-  const contactEncrypted = parsed.data.contact
-    ? encryptVaultValue(parsed.data.contact)
+  const id = crypto.randomUUID();
+  const ticketCode = await allocateTicketCode();
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const slaDeadlineAt = new Date(now.getTime() + 48 * 60 * 60 * 1000).toISOString();
+  const attachmentUrl = attachmentMeta
+    ? `/api/admin/aspirations/attachment?id=${encodeURIComponent(id)}`
     : null;
 
-  const { error: vaultErr } = await admin.from('reporter_vault').insert({
-    aspiration_id: inserted.id,
-    nim_encrypted: nimEncrypted,
-    contact_encrypted: contactEncrypted,
-  });
+  try {
+    await db.insert(schema.aspirations).values({
+      id,
+      ticketCode,
+      category: parsed.data.category,
+      description: parsed.data.description,
+      attachmentUrl,
+      isAnonymous: parsed.data.isAnonymous,
+      nimHash: nimCheck.nimHash,
+      status: 'diterima',
+      slaDeadlineAt,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    });
 
-  if (vaultErr) {
-    await admin.from('aspirations').delete().eq('id', inserted.id);
+    const nimEncrypted = encryptVaultValue(nimCheck.normalizedNim);
+    const contactEncrypted = parsed.data.contact ? encryptVaultValue(parsed.data.contact) : null;
+
+    await db.insert(schema.reporterVault).values({
+      aspirationId: id,
+      nimEncrypted,
+      contactEncrypted,
+      createdAt: nowIso,
+    });
+
+    if (attachmentMeta) {
+      await db.insert(schema.aspirationAttachments).values({
+        aspirationId: id,
+        mimeType: attachmentMeta.mimeType,
+        sizeBytes: attachmentMeta.sizeBytes,
+        bytes: attachmentMeta.bytes,
+        createdAt: nowIso,
+      });
+    }
+  } catch {
+    await db.delete(schema.aspirations).where(eq(schema.aspirations.id, id));
     return NextResponse.json(
-      { error: 'Gagal mengamankan identitas pelapor. Pengiriman dibatalkan.' },
+      { error: 'Gagal menyimpan aspirasi secara aman. Pengiriman dibatalkan.' },
       { status: 500 },
     );
   }
@@ -140,18 +130,19 @@ export async function POST(request: Request) {
     role: 'student',
     action: 'create_aspiration',
     tableName: 'aspirations',
-    rowId: inserted.id,
+    rowId: id,
     metadata: {
-      ticket_code: inserted.ticket_code,
+      ticket_code: ticketCode,
       category: parsed.data.category,
       is_anonymous: parsed.data.isAnonymous,
+      has_attachment: Boolean(attachmentMeta),
     },
   });
 
   return NextResponse.json(
     {
-      ticketCode: inserted.ticket_code,
-      slaDeadlineAt: inserted.sla_deadline_at,
+      ticketCode,
+      slaDeadlineAt,
     },
     { status: 201 },
   );

@@ -1,6 +1,10 @@
+import { eq } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
+import { schema } from '@/db';
 import { requireApiAdmin } from '@/lib/admin-api';
-import { removeStorageObjectByUrl } from '@/lib/storage-cleanup';
+import { mapMinute, mapRegulation } from '@/lib/mappers';
+import { isMinuteOnTime } from '@/lib/validation';
+import { httpsDocumentUrlSchema } from '@/lib/validation-url';
 
 export async function POST(request: Request) {
   const auth = await requireApiAdmin({ scope: 'jdih' });
@@ -8,122 +12,103 @@ export async function POST(request: Request) {
 
   const formData = await request.formData();
   const kind = String(formData.get('kind') ?? 'regulation');
+  const rawPdfUrl = String(formData.get('pdfUrl') ?? '').trim();
+  const pdfParsed = httpsDocumentUrlSchema.safeParse(rawPdfUrl);
+
+  if (!pdfParsed.success) {
+    return NextResponse.json(
+      {
+        error:
+          pdfParsed.error.issues[0]?.message ??
+          'Tempel tautan PDF https:// (mis. link berbagi Google Drive DPM).',
+      },
+      { status: 400 },
+    );
+  }
+  const nowIso = new Date().toISOString();
 
   if (kind === 'minute') {
     const type = String(formData.get('type') ?? 'paripurna');
     const title = String(formData.get('title') ?? '').trim();
-    const meetingDate = String(formData.get('meetingDate') ?? '');
-    const file = formData.get('pdf');
+    const meetingDate = String(formData.get('meetingDate') ?? '').trim();
 
-    if (!title || !meetingDate || !(file instanceof File) || file.size === 0) {
+    if (!title || !meetingDate) {
       return NextResponse.json(
-        { error: 'Judul, tanggal sidang, dan file PDF wajib diisi.' },
+        { error: 'Judul, tanggal sidang, dan tautan PDF wajib diisi.' },
         { status: 400 },
       );
     }
-    if (file.type !== 'application/pdf') {
-      return NextResponse.json({ error: 'Dokumen harus berformat PDF.' }, { status: 400 });
-    }
 
-    const path = `${new Date().getUTCFullYear()}/${crypto.randomUUID()}.pdf`;
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const { error: uploadErr } = await auth.adminDb.storage
-      .from('minutes')
-      .upload(path, buffer, { contentType: 'application/pdf', upsert: false });
+    const id = crypto.randomUUID();
+    const row = {
+      id,
+      type,
+      title,
+      meetingDate,
+      publishedAt: nowIso,
+      pdfUrl: pdfParsed.data,
+      isOnTime: isMinuteOnTime(meetingDate, nowIso),
+      createdAt: nowIso,
+    };
 
-    if (uploadErr) {
-      return NextResponse.json({ error: 'Gagal mengunggah PDF risalah.' }, { status: 500 });
-    }
-
-    const { data: pub } = auth.adminDb.storage.from('minutes').getPublicUrl(path);
-    const { data: row, error: insErr } = await auth.adminDb
-      .from('minutes')
-      .insert({
-        type,
-        title,
-        meeting_date: meetingDate,
-        pdf_url: pub.publicUrl,
-      })
-      .select('*')
-      .single();
-
-    if (insErr || !row) {
-      return NextResponse.json({ error: 'Gagal menyimpan data risalah.' }, { status: 500 });
-    }
+    await auth.db.insert(schema.minutes).values(row);
 
     await auth.writeAuditLog({
       actorId: auth.session.userId,
       role: auth.session.profile.role,
       action: 'create_minute',
       tableName: 'minutes',
-      rowId: row.id,
+      rowId: id,
       metadata: { title, meeting_date: meetingDate },
     });
 
-    return NextResponse.json({ item: row }, { status: 201 });
+    return NextResponse.json({ item: mapMinute(row) }, { status: 201 });
   }
 
-  // Regulation upload
   const level = Number(formData.get('level') ?? 4);
   const docNumber = String(formData.get('docNumber') ?? '').trim();
   const title = String(formData.get('title') ?? '').trim();
   const summary = String(formData.get('summary') ?? '').trim();
   const status = String(formData.get('status') ?? 'berlaku');
-  const enactedAt = String(formData.get('enactedAt') ?? '');
+  const enactedAt = String(formData.get('enactedAt') ?? '').trim();
   const supersedesId = String(formData.get('supersedesId') ?? '').trim() || null;
-  const file = formData.get('pdf');
 
-  if (!docNumber || !title || !enactedAt || !(file instanceof File) || file.size === 0) {
+  if (!docNumber || !title || !enactedAt) {
     return NextResponse.json(
-      { error: 'Nomor dokumen, judul, tanggal pengesahan, dan file PDF wajib diisi.' },
+      { error: 'Nomor dokumen, judul, tanggal pengesahan, dan tautan PDF wajib diisi.' },
       { status: 400 },
     );
   }
-  if (file.type !== 'application/pdf') {
-    return NextResponse.json({ error: 'Dokumen harus berformat PDF.' }, { status: 400 });
-  }
 
-  const path = `${new Date().getUTCFullYear()}/${crypto.randomUUID()}.pdf`;
-  const buffer = Buffer.from(await file.arrayBuffer());
-  const { error: uploadErr } = await auth.adminDb.storage
-    .from('regulations')
-    .upload(path, buffer, { contentType: 'application/pdf', upsert: false });
+  const id = crypto.randomUUID();
+  const row = {
+    id,
+    level: level >= 1 && level <= 5 ? level : 4,
+    docNumber,
+    title,
+    summary,
+    status,
+    enactedAt,
+    publishedAt: nowIso,
+    pdfUrl: pdfParsed.data,
+    supersedesRegulationId: supersedesId,
+    createdBy: auth.session.userId,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
 
-  if (uploadErr) {
-    return NextResponse.json({ error: 'Gagal mengunggah file PDF regulasi.' }, { status: 500 });
-  }
-
-  const { data: pub } = auth.adminDb.storage.from('regulations').getPublicUrl(path);
-  const { data: row, error: insErr } = await auth.adminDb
-    .from('regulations')
-    .insert({
-      level,
-      doc_number: docNumber,
-      title,
-      summary,
-      status,
-      enacted_at: enactedAt,
-      pdf_url: pub.publicUrl,
-      supersedes_regulation_id: supersedesId,
-      created_by: auth.session.userId,
-    })
-    .select('*')
-    .single();
-
-  if (insErr || !row) {
-    return NextResponse.json({ error: 'Gagal menyimpan regulasi.' }, { status: 500 });
-  }
+  await auth.db.insert(schema.regulations).values(row);
 
   await auth.writeAuditLog({
     actorId: auth.session.userId,
     role: auth.session.profile.role,
     action: 'create_regulation',
     tableName: 'regulations',
-    rowId: row.id,
-    metadata: { doc_number: docNumber, title, level },
+    rowId: id,
+    metadata: { doc_number: docNumber, title, level: row.level },
   });
 
-  return NextResponse.json({ item: row }, { status: 201 });
+  return NextResponse.json({ item: mapRegulation(row) }, { status: 201 });
 }
 
 export async function PATCH(request: Request) {
@@ -138,6 +123,7 @@ export async function PATCH(request: Request) {
     docNumber?: string;
     level?: number;
     enactedAt?: string;
+    pdfUrl?: string;
     supersedesRegulationId?: string | null;
   };
 
@@ -145,27 +131,48 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: 'ID regulasi wajib diisi.' }, { status: 400 });
   }
 
-  const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
-  if (body.status) updates.status = body.status;
-  if (body.title) updates.title = body.title.trim();
-  if (typeof body.summary === 'string') updates.summary = body.summary.trim();
-  if (body.docNumber) updates.doc_number = body.docNumber.trim();
-  if (body.level) updates.level = body.level;
-  if (body.enactedAt) updates.enacted_at = body.enactedAt;
-  if (body.supersedesRegulationId !== undefined) {
-    updates.supersedes_regulation_id = body.supersedesRegulationId || null;
+  const existingRows = await auth.db
+    .select()
+    .from(schema.regulations)
+    .where(eq(schema.regulations.id, body.id))
+    .limit(1);
+  if (existingRows.length === 0) {
+    return NextResponse.json({ error: 'Regulasi tidak ditemukan.' }, { status: 404 });
+  }
+  const existing = existingRows[0];
+
+  let pdfUrl = existing.pdfUrl;
+  if (body.pdfUrl !== undefined) {
+    const p = httpsDocumentUrlSchema.safeParse(body.pdfUrl);
+    if (!p.success) {
+      return NextResponse.json({ error: p.error.issues[0]?.message }, { status: 400 });
+    }
+    pdfUrl = p.data;
   }
 
-  const { data, error } = await auth.adminDb
-    .from('regulations')
-    .update(updates)
-    .eq('id', body.id)
-    .select('*')
-    .single();
+  await auth.db
+    .update(schema.regulations)
+    .set({
+      status: body.status ?? existing.status,
+      title: body.title?.trim() || existing.title,
+      summary: typeof body.summary === 'string' ? body.summary.trim() : existing.summary,
+      docNumber: body.docNumber?.trim() || existing.docNumber,
+      level: body.level && body.level >= 1 && body.level <= 5 ? body.level : existing.level,
+      enactedAt: body.enactedAt || existing.enactedAt,
+      pdfUrl,
+      supersedesRegulationId:
+        body.supersedesRegulationId !== undefined
+          ? body.supersedesRegulationId
+          : existing.supersedesRegulationId,
+      updatedAt: new Date().toISOString(),
+    })
+    .where(eq(schema.regulations.id, body.id));
 
-  if (error || !data) {
-    return NextResponse.json({ error: 'Gagal memperbarui regulasi.' }, { status: 500 });
-  }
+  const updated = await auth.db
+    .select()
+    .from(schema.regulations)
+    .where(eq(schema.regulations.id, body.id))
+    .limit(1);
 
   await auth.writeAuditLog({
     actorId: auth.session.userId,
@@ -173,10 +180,10 @@ export async function PATCH(request: Request) {
     action: 'update_regulation',
     tableName: 'regulations',
     rowId: body.id,
-    metadata: updates,
+    metadata: { status: updated[0].status, doc_number: updated[0].docNumber },
   });
 
-  return NextResponse.json({ item: data });
+  return NextResponse.json({ item: mapRegulation(updated[0]) });
 }
 
 export async function DELETE(request: Request) {
@@ -187,29 +194,20 @@ export async function DELETE(request: Request) {
   const id = searchParams.get('id');
   const kind = searchParams.get('kind') ?? 'regulation';
   if (!id) {
-    return NextResponse.json({ error: 'ID dokumen wajib diisi.' }, { status: 400 });
+    return NextResponse.json({ error: 'ID wajib diisi.' }, { status: 400 });
   }
 
-  const table = kind === 'minute' ? 'minutes' : 'regulations';
-  const bucket = kind === 'minute' ? 'minutes' : 'regulations';
-  const { data: existing } = await auth.adminDb
-    .from(table)
-    .select('pdf_url')
-    .eq('id', id)
-    .maybeSingle();
-
-  const { error } = await auth.adminDb.from(table).delete().eq('id', id);
-  if (error) {
-    return NextResponse.json({ error: 'Gagal menghapus dokumen.' }, { status: 500 });
+  if (kind === 'minute') {
+    await auth.db.delete(schema.minutes).where(eq(schema.minutes.id, id));
+  } else {
+    await auth.db.delete(schema.regulations).where(eq(schema.regulations.id, id));
   }
-
-  await removeStorageObjectByUrl(auth.adminDb, bucket, existing?.pdf_url);
 
   await auth.writeAuditLog({
     actorId: auth.session.userId,
     role: auth.session.profile.role,
-    action: `delete_${kind}`,
-    tableName: table,
+    action: kind === 'minute' ? 'delete_minute' : 'delete_regulation',
+    tableName: kind === 'minute' ? 'minutes' : 'regulations',
     rowId: id,
   });
 

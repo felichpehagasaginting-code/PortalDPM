@@ -1,12 +1,15 @@
 import type { Metadata } from 'next';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
+import { BotanicalSprig } from '@/components/botanical/BotanicalSprig';
 import { RegulasiSubnav } from '@/components/regulasi/RegulasiSubnav';
 import { JdihBrowser } from '@/components/regulasi/JdihBrowser';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { GlossaryTerm } from '@/components/ui/GlossaryTerm';
+import { desc } from 'drizzle-orm';
+import { getDb, schema } from '@/db';
 import { getPortalMeta } from '@/lib/data';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { mapRegulation } from '@/lib/mappers';
 import type { Regulation } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
@@ -22,19 +25,19 @@ export default async function RegulasiPage({
 }: {
   searchParams: Promise<{ q?: string; level?: string; status?: string; tahun?: string }>;
 }) {
-  const [{ q, level, status, tahun }, meta, supabase] = await Promise.all([
+  const [{ q, level, status, tahun }, meta, db] = await Promise.all([
     searchParams,
     getPortalMeta(),
-    createServerSupabaseClient(),
+    getDb(),
   ]);
   let regulations: Regulation[] = [];
 
-  if (supabase) {
-    const { data } = await supabase
-      .from('regulations')
-      .select('*')
-      .order('enacted_at', { ascending: false });
-    regulations = (data ?? []) as Regulation[];
+  if (db) {
+    const rows = await db
+      .select()
+      .from(schema.regulations)
+      .orderBy(desc(schema.regulations.enactedAt));
+    regulations = rows.map(mapRegulation);
   }
 
   return (
@@ -43,16 +46,21 @@ export default async function RegulasiPage({
       <main id="isi" tabIndex={-1} className="min-h-[70svh] bg-[var(--kertas)] py-14 text-[var(--tinta)]">
         <div className="wrap">
           <Breadcrumbs items={[{ label: 'Regulasi' }]} />
-          <p className="mb-2 text-[0.9rem] font-medium text-[var(--redam)]">
-            <GlossaryTerm definition="Jaringan Dokumentasi dan Informasi Hukum: repositori resmi produk hukum DPM yang terbuka untuk publik.">
-              JDIH
-            </GlossaryTerm>{' '}
-            — Jaringan Dokumentasi dan Informasi Hukum
-          </p>
-          <h1 className="text-[clamp(2.5rem,6vw,5rem)] leading-none">Regulasi mahasiswa</h1>
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="mb-2 text-[0.9rem] font-medium text-[var(--redam)]">
+                <GlossaryTerm definition="Jaringan Dokumentasi dan Informasi Hukum: repositori resmi produk hukum DPM yang terbuka untuk publik.">
+                  JDIH
+                </GlossaryTerm>{' '}
+                — Jaringan Dokumentasi dan Informasi Hukum
+              </p>
+              <h1 className="text-[clamp(2.5rem,6vw,5rem)] leading-none">Regulasi mahasiswa</h1>
+            </div>
+            <BotanicalSprig size={64} className="shrink-0" />
+          </div>
           <p className="mt-4 max-w-[60ch] text-[var(--redam)]">
-            Cari berdasarkan judul, nomor, atau ringkasan. Unduh dokumen PDF langsung tanpa penampil
-            tertanam agar hemat kuota saat di kebun maupun asrama.
+            Semua aturan yang kami jaga bersama. Cari lewat judul, nomor, atau ringkasan. Unduh PDF
+            langsung supaya tetap ringan dibuka dari asrama maupun lokasi PKL.
           </p>
 
           <RegulasiSubnav active="/regulasi" />

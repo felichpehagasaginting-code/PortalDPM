@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Image from 'next/image';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
+import { BotanicalSprig } from '@/components/botanical/BotanicalSprig';
 import { ProfilMotion } from '@/components/profil/ProfilMotion';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { getPortalMeta } from '@/lib/data';
@@ -11,7 +12,7 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: 'Profil Lembaga',
   description:
-    'Filosofi Parlemen Aksara, visi, misi, nilai perjuangan, struktur organisasi, dan Pakta Integritas DPM Poltek CWE.',
+    'Filosofi Parlemen Chronicles, visi, misi, nilai perjuangan, struktur organisasi, dan Pakta Integritas DPM Poltek CWE.',
 };
 
 const NILAI_PERJUANGAN = [
@@ -65,17 +66,20 @@ export default async function ProfilPage() {
             </p>
             <h1 className="profil-h1 max-w-[16ch] text-[clamp(2.5rem,6vw,5rem)] leading-none">
               <span className="line">
-                <span>Parlemen Aksara,</span>
+                <span>Parlemen Chronicles,</span>
               </span>
               <span className="line">
-                <span>terulis dan teruji.</span>
+                <span>terbuka dan membumi.</span>
               </span>
             </h1>
-            <p className="mt-6 max-w-[62ch] text-[1.0625rem] text-[var(--redam)]">
-              Nama Aksara menegaskan komitmen bahwa setiap keputusan legislatif, evaluasi kinerja
-              ormawa, dan tindak lanjut aspirasi harus terdokumentasi rapi, bisa diakses siapa saja,
-              dan dapat dipertanggungjawabkan lintas angkatan.
-            </p>
+            <div className="mt-6 flex flex-wrap items-start justify-between gap-6">
+              <p className="max-w-[62ch] text-[1.0625rem] text-[var(--redam)]">
+                Nama Chronicles mengingatkan kami bahwa suara mahasiswa bukan sekadar tumpukan
+                arsip. Setiap aturan, evaluasi kegiatan, dan keluhan di lapangan kami catat rapi
+                supaya bisa kamu periksa bersama, lintas angkatan.
+              </p>
+              <BotanicalSprig size={72} className="shrink-0" />
+            </div>
           </div>
         </section>
 
@@ -213,8 +217,9 @@ export default async function ProfilPage() {
                   </p>
                   <h3 className="disp mt-1 text-[1.45rem]">Badan TI dan PDD</h3>
                   <p className="mt-2 max-w-[58ch] text-[var(--redam)]">
-                    Mengelola portal JDIH Parlemen Aksara, sistem informasi, arsip dokumen, serta
-                    publikasi dan dokumentasi resmi, sekaligus mengawal pengawasan audit log etik.
+                    Mengelola portal JDIH Parlemen Chronicles, sistem informasi, arsip dokumen,
+                    serta publikasi dan dokumentasi resmi, sekaligus mengawal pengawasan audit log
+                    etik.
                   </p>
                 </div>
 

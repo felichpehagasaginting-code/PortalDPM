@@ -1,5 +1,8 @@
+import { eq } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
+import { schema } from '@/db';
 import { requireApiAdmin } from '@/lib/admin-api';
+import { mapEvent, mapSelegtif } from '@/lib/mappers';
 import type { EventCategory, SelegtifStatus } from '@/types/database';
 
 export async function POST(request: Request) {
@@ -23,34 +26,31 @@ export async function POST(request: Request) {
     );
   }
 
-  const { data, error } = await auth.adminDb
-    .from('events')
-    .insert({
-      title: body.title.trim(),
-      category: body.category ?? 'paripurna',
-      event_date: body.eventDate,
-      time_label: body.timeLabel.trim(),
-      location: body.location.trim(),
-      is_practicum_friendly: Boolean(body.isPracticumFriendly),
-      description: body.description?.trim() || null,
-    })
-    .select('*')
-    .single();
+  const id = crypto.randomUUID();
+  const row = {
+    id,
+    title: body.title.trim(),
+    category: body.category ?? 'paripurna',
+    eventDate: body.eventDate,
+    timeLabel: body.timeLabel.trim(),
+    location: body.location.trim(),
+    isPracticumFriendly: Boolean(body.isPracticumFriendly),
+    description: body.description?.trim() || null,
+    createdAt: new Date().toISOString(),
+  };
 
-  if (error || !data) {
-    return NextResponse.json({ error: 'Gagal menyimpan agenda.' }, { status: 500 });
-  }
+  await auth.db.insert(schema.events).values(row);
 
   await auth.writeAuditLog({
     actorId: auth.session.userId,
     role: auth.session.profile.role,
     action: 'create_event',
     tableName: 'events',
-    rowId: data.id,
-    metadata: { title: data.title, event_date: data.event_date },
+    rowId: id,
+    metadata: { title: row.title, event_date: row.eventDate },
   });
 
-  return NextResponse.json({ item: data }, { status: 201 });
+  return NextResponse.json({ item: mapEvent(row) }, { status: 201 });
 }
 
 export async function PATCH(request: Request) {
@@ -62,15 +62,19 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: 'ID peserta dan status wajib diisi.' }, { status: 400 });
   }
 
-  const { data, error } = await auth.adminDb
-    .from('selegtif_registrations')
-    .update({ status: body.status })
-    .eq('id', body.id)
-    .select('id, prodi, angkatan, motivation, status, created_at')
-    .single();
+  await auth.db
+    .update(schema.selegtifRegistrations)
+    .set({ status: body.status })
+    .where(eq(schema.selegtifRegistrations.id, body.id));
 
-  if (error || !data) {
-    return NextResponse.json({ error: 'Gagal memperbarui status peserta.' }, { status: 500 });
+  const rows = await auth.db
+    .select()
+    .from(schema.selegtifRegistrations)
+    .where(eq(schema.selegtifRegistrations.id, body.id))
+    .limit(1);
+
+  if (rows.length === 0) {
+    return NextResponse.json({ error: 'Peserta tidak ditemukan.' }, { status: 404 });
   }
 
   await auth.writeAuditLog({
@@ -82,7 +86,17 @@ export async function PATCH(request: Request) {
     metadata: { status: body.status },
   });
 
-  return NextResponse.json({ item: data });
+  const mapped = mapSelegtif(rows[0]);
+  return NextResponse.json({
+    item: {
+      id: mapped.id,
+      prodi: mapped.prodi,
+      angkatan: mapped.angkatan,
+      motivation: mapped.motivation,
+      status: mapped.status,
+      created_at: mapped.created_at,
+    },
+  });
 }
 
 export async function DELETE(request: Request) {
@@ -95,10 +109,6 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: 'ID agenda wajib diisi.' }, { status: 400 });
   }
 
-  const { error } = await auth.adminDb.from('events').delete().eq('id', id);
-  if (error) {
-    return NextResponse.json({ error: 'Gagal menghapus agenda.' }, { status: 500 });
-  }
-
+  await auth.db.delete(schema.events).where(eq(schema.events.id, id));
   return NextResponse.json({ ok: true });
 }

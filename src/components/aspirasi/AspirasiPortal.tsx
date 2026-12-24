@@ -8,8 +8,10 @@ import { compressImageForUpload } from '@/lib/image-compress';
 import { ASPIRATION_CATEGORIES } from '@/lib/constants';
 import type { AspirationCategory, AspirationTrackingResult } from '@/types/database';
 
-const DRAFT_KEY = 'parlemen-aksara-aspirasi-draft-v1';
-const RECENT_TICKETS_KEY = 'parlemen-aksara-recent-tickets-v1';
+const DRAFT_KEY = 'parlemen-chronicles-aspirasi-draft-v1';
+const LEGACY_DRAFT_KEY = 'parlemen-aksara-aspirasi-draft-v1';
+const RECENT_TICKETS_KEY = 'parlemen-chronicles-recent-tickets-v1';
+const LEGACY_RECENT_TICKETS_KEY = 'parlemen-aksara-recent-tickets-v1';
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 interface LocalDraft {
@@ -28,7 +30,9 @@ interface RecentTicket {
 
 function readRecentTickets(): RecentTicket[] {
   try {
-    const raw = window.localStorage.getItem(RECENT_TICKETS_KEY);
+    const raw =
+      window.localStorage.getItem(RECENT_TICKETS_KEY) ??
+      window.localStorage.getItem(LEGACY_RECENT_TICKETS_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];
@@ -154,7 +158,7 @@ export function AspirasiPortal({
     initialTicketResult,
   );
 
-  const hasHydratedDraft = useRef(false);
+  const [draftHydrated, setDraftHydrated] = useState(false);
 
   const rememberTicket = useCallback((code: string) => {
     setRecentTickets((prev) => {
@@ -199,7 +203,9 @@ export function AspirasiPortal({
     queueMicrotask(() => {
       if (!active) return;
       try {
-        const raw = window.localStorage.getItem(DRAFT_KEY);
+        const raw =
+          window.localStorage.getItem(DRAFT_KEY) ??
+          window.localStorage.getItem(LEGACY_DRAFT_KEY);
         if (!raw) return;
         const draft = JSON.parse(raw) as Partial<LocalDraft>;
         if (draft.description || draft.nim || draft.contact) {
@@ -212,7 +218,7 @@ export function AspirasiPortal({
       } catch {
         // Ignore storage read error
       } finally {
-        hasHydratedDraft.current = true;
+        setDraftHydrated(true);
       }
     });
     return () => {
@@ -222,10 +228,11 @@ export function AspirasiPortal({
 
   // Auto-save draft to localStorage
   useEffect(() => {
-    if (!hasHydratedDraft.current || createdTicket) return;
+    if (!draftHydrated || createdTicket) return;
     if (!nim && !description && !contact) {
       try {
         window.localStorage.removeItem(DRAFT_KEY);
+        window.localStorage.removeItem(LEGACY_DRAFT_KEY);
       } catch {
         // Ignore
       }
@@ -245,7 +252,7 @@ export function AspirasiPortal({
     } catch {
       // Ignore quota errors
     }
-  }, [category, nim, description, isAnonymous, contact, createdTicket]);
+  }, [draftHydrated, category, nim, description, isAnonymous, contact, createdTicket]);
 
   const runTrackLookup = useCallback(async (codeToLookup: string) => {
     const cleaned = codeToLookup.trim().toUpperCase();
@@ -375,6 +382,7 @@ export function AspirasiPortal({
 
       try {
         window.localStorage.removeItem(DRAFT_KEY);
+        window.localStorage.removeItem(LEGACY_DRAFT_KEY);
       } catch {
         // Ignore
       }

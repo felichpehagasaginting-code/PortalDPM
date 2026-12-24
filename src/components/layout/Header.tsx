@@ -12,7 +12,13 @@ const NAV_LINKS = [
   { href: '/agenda', label: 'Agenda' },
 ];
 
-export function Header({ fixed = false }: { fixed?: boolean }) {
+export function Header({
+  fixed = false,
+  tone = 'kertas',
+}: {
+  fixed?: boolean;
+  tone?: 'kertas' | 'butter';
+}) {
   const pathname = usePathname();
   const [openForPath, setOpenForPath] = useState<string | null>(null);
   const open = openForPath === pathname;
@@ -68,14 +74,14 @@ export function Header({ fixed = false }: { fixed?: boolean }) {
     <>
       <header
         id="site-header"
-        className={`site-header ${fixed ? 'is-fixed' : ''}`}
+        className={`site-header ${fixed ? 'is-fixed' : ''} ${tone === 'butter' ? 'is-butter' : ''}`}
       >
-        <div className="wrap flex h-[60px] items-center gap-5">
+        <div className="wrap flex h-[60px] items-center gap-3 sm:gap-5">
           <Link
             href="/"
-            className="disp mr-auto text-[1.15rem] font-bold tracking-[-0.02em] no-underline"
+            className="disp mr-auto whitespace-nowrap text-[0.98rem] font-bold tracking-[-0.02em] no-underline sm:text-[1.15rem]"
           >
-            Parlemen Aksara
+            Parlemen Chronicles
           </Link>
 
           <nav aria-label="Navigasi utama" className="hidden items-center gap-5 lg:flex">
@@ -109,14 +115,15 @@ export function Header({ fixed = false }: { fixed?: boolean }) {
             <span aria-hidden="true">?</span>
           </Link>
 
-          <Link href="/aspirasi" className="btn btn-a">
-            Sampaikan aspirasi
+          <Link href="/aspirasi" className="btn btn-a shrink-0 whitespace-nowrap px-4 sm:px-[22px]">
+            <span className="sm:hidden">Aspirasi</span>
+            <span className="hidden sm:inline">Sampaikan aspirasi</span>
           </Link>
 
           <button
             ref={menuBtnRef}
             type="button"
-            className="btn btn-s min-w-[44px] lg:hidden"
+            className="btn btn-s menu-toggle min-w-[44px] shrink-0 whitespace-nowrap px-3.5 lg:hidden"
             aria-expanded={open}
             aria-controls="mobile-sheet"
             onClick={() => setOpenForPath(open ? null : pathname)}
@@ -165,6 +172,13 @@ export function Header({ fixed = false }: { fixed?: boolean }) {
           className="mt-5 border-t border-[var(--garis)] pt-5 text-[1rem] font-semibold no-underline"
         >
           Bantuan &amp; kamus istilah
+        </Link>
+        <Link
+          href="/studio"
+          onClick={() => setOpenForPath(null)}
+          className="text-[1rem] font-semibold no-underline"
+        >
+          Studio Chronicles
         </Link>
       </div>
     </>

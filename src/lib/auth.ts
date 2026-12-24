@@ -1,33 +1,70 @@
+import { and, eq, gt } from 'drizzle-orm';
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { getDb, schema } from '@/db';
+import { SESSION_COOKIE_NAME, sha256Hex } from '@/lib/password';
 import type { AdminProfile, AdminRole, AdminScope } from '@/types/database';
+
+function parseScopes(raw: string): AdminScope[] {
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as AdminScope[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function mapAdminProfileRow(row: typeof schema.adminProfiles.$inferSelect): AdminProfile {
+  return {
+    user_id: row.userId,
+    display_name: row.displayName,
+    role: row.role as AdminRole,
+    scopes: parseScopes(row.scopesJson),
+    is_active: Boolean(row.isActive),
+    created_at: row.createdAt,
+    updated_at: row.updatedAt,
+  };
+}
 
 export async function getCurrentAdmin(): Promise<{
   userId: string;
   email: string;
   profile: AdminProfile;
 } | null> {
-  const supabase = await createServerSupabaseClient();
-  if (!supabase) return null;
+  const db = await getDb();
+  if (!db) return null;
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return null;
+  const cookieStore = await cookies();
+  const rawToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  if (!rawToken || rawToken.length < 16) return null;
 
-  const { data: profile } = await supabase
-    .from('admin_profiles')
-    .select('*')
-    .eq('user_id', user.id)
-    .eq('is_active', true)
-    .single<AdminProfile>();
+  const tokenHash = await sha256Hex(rawToken);
+  const nowIso = new Date().toISOString();
 
-  if (!profile) return null;
+  const rows = await db
+    .select({
+      userId: schema.adminUsers.id,
+      email: schema.adminUsers.email,
+      profile: schema.adminProfiles,
+    })
+    .from(schema.adminSessions)
+    .innerJoin(schema.adminUsers, eq(schema.adminSessions.userId, schema.adminUsers.id))
+    .innerJoin(schema.adminProfiles, eq(schema.adminProfiles.userId, schema.adminUsers.id))
+    .where(
+      and(
+        eq(schema.adminSessions.tokenHash, tokenHash),
+        gt(schema.adminSessions.expiresAt, nowIso),
+        eq(schema.adminProfiles.isActive, true),
+      ),
+    )
+    .limit(1);
+
+  if (rows.length === 0) return null;
 
   return {
-    userId: user.id,
-    email: user.email ?? '',
-    profile,
+    userId: rows[0].userId,
+    email: rows[0].email,
+    profile: mapAdminProfileRow(rows[0].profile),
   };
 }
 

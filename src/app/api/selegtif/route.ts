@@ -1,9 +1,10 @@
+import { eq } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
+import { getDb, schema } from '@/db';
 import { writeAuditLog } from '@/lib/audit';
 import { encryptVaultValue } from '@/lib/crypto';
 import { validateActiveStudentNim } from '@/lib/nim-validator';
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
-import { createAdminSupabaseClient } from '@/lib/supabase/admin';
 import { selegtifRegisterSchema } from '@/lib/validation';
 
 export async function POST(request: Request) {
@@ -31,10 +32,10 @@ export async function POST(request: Request) {
     );
   }
 
-  const admin = createAdminSupabaseClient();
-  if (!admin) {
+  const db = await getDb();
+  if (!db) {
     return NextResponse.json(
-      { error: 'Layanan pendaftaran belum terhubung ke database.' },
+      { error: 'Layanan pendaftaran belum terhubung ke database Cloudflare D1.' },
       { status: 503 },
     );
   }
@@ -47,47 +48,41 @@ export async function POST(request: Request) {
     );
   }
 
-  const { data: existing } = await admin
-    .from('selegtif_registrations')
-    .select('id')
-    .eq('nim_hash', nimCheck.nimHash)
-    .maybeSingle();
+  const existing = await db
+    .select({ id: schema.selegtifRegistrations.id })
+    .from(schema.selegtifRegistrations)
+    .where(eq(schema.selegtifRegistrations.nimHash, nimCheck.nimHash))
+    .limit(1);
 
-  if (existing) {
+  if (existing.length > 0) {
     return NextResponse.json(
       { error: 'NIM ini sudah terdaftar pada program SELEGTIF CWE.' },
       { status: 409 },
     );
   }
 
+  const id = crypto.randomUUID();
   const fullNameEncrypted = encryptVaultValue(parsed.data.fullName);
-  const { data: inserted, error } = await admin
-    .from('selegtif_registrations')
-    .insert({
-      nim_hash: nimCheck.nimHash,
-      full_name_encrypted: fullNameEncrypted,
-      prodi: parsed.data.prodi,
-      angkatan: parsed.data.angkatan,
-      motivation: parsed.data.motivation,
-    })
-    .select('id')
-    .single();
 
-  if (error || !inserted) {
-    return NextResponse.json(
-      { error: 'Gagal menyimpan pendaftaran SELEGTIF CWE. Coba ulangi.' },
-      { status: 500 },
-    );
-  }
+  await db.insert(schema.selegtifRegistrations).values({
+    id,
+    nimHash: nimCheck.nimHash,
+    fullNameEncrypted,
+    prodi: parsed.data.prodi,
+    angkatan: parsed.data.angkatan,
+    motivation: parsed.data.motivation,
+    status: 'terdaftar',
+    createdAt: new Date().toISOString(),
+  });
 
   await writeAuditLog({
     actorId: null,
     role: 'student',
     action: 'register_selegtif',
     tableName: 'selegtif_registrations',
-    rowId: inserted.id,
+    rowId: id,
     metadata: { prodi: parsed.data.prodi, angkatan: parsed.data.angkatan },
   });
 
-  return NextResponse.json({ ok: true, id: inserted.id }, { status: 201 });
+  return NextResponse.json({ ok: true, id }, { status: 201 });
 }

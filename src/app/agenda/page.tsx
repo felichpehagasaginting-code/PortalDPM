@@ -3,8 +3,11 @@ import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { SelegtifForm } from '@/components/agenda/SelegtifForm';
+import { asc } from 'drizzle-orm';
+import { getDb, schema } from '@/db';
 import { getPortalMeta } from '@/lib/data';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { mapEvent } from '@/lib/mappers';
+import { getSelegtifSummary } from '@/lib/queries/tickets';
 import type { EventCategory, EventItem } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
@@ -31,21 +34,18 @@ const CURRICULUM_MODULES = [
 ] as const;
 
 export default async function AgendaPage() {
-  const [meta, supabase] = await Promise.all([getPortalMeta(), createServerSupabaseClient()]);
+  const [meta, db] = await Promise.all([getPortalMeta(), getDb()]);
 
   let events: EventItem[] = [];
   let totalRegistered = 0;
 
-  if (supabase) {
-    const [evRes, selRes] = await Promise.all([
-      supabase.from('events').select('*').order('event_date', { ascending: true }),
-      supabase.rpc('get_selegtif_summary'),
+  if (db) {
+    const [evRows, summary] = await Promise.all([
+      db.select().from(schema.events).orderBy(asc(schema.events.eventDate)),
+      getSelegtifSummary(db),
     ]);
-    events = (evRes.data ?? []) as EventItem[];
-    const rows = (selRes.data ?? []) as Array<{ total_registered: number }>;
-    if (rows[0]) {
-      totalRegistered = Number(rows[0].total_registered ?? 0);
-    }
+    events = evRows.map(mapEvent);
+    totalRegistered = summary.totalRegistered;
   }
 
   return (

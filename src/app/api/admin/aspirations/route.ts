@@ -1,6 +1,9 @@
+import { eq } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
+import { schema } from '@/db';
 import { requireApiAdmin } from '@/lib/admin-api';
 import { decryptVaultValue } from '@/lib/crypto';
+import { mapAspiration } from '@/lib/mappers';
 import type { AspirationStatus } from '@/types/database';
 
 export async function PATCH(request: Request) {
@@ -20,49 +23,44 @@ export async function PATCH(request: Request) {
     );
   }
 
-  const { data: existing, error: fetchErr } = await auth.adminDb
-    .from('aspirations')
-    .select('*')
-    .eq('id', body.id)
-    .single();
+  const existingRows = await auth.db
+    .select()
+    .from(schema.aspirations)
+    .where(eq(schema.aspirations.id, body.id))
+    .limit(1);
 
-  if (fetchErr || !existing) {
+  if (existingRows.length === 0) {
     return NextResponse.json({ error: 'Tiket tidak ditemukan.' }, { status: 404 });
   }
+  const existing = existingRows[0];
 
   const nowIso = new Date().toISOString();
   const nextStatus = body.status ?? (existing.status as AspirationStatus);
-  const updates: Record<string, unknown> = {
-    status: nextStatus,
-    updated_at: nowIso,
-  };
 
-  if (typeof body.resolutionNote === 'string') {
-    updates.resolution_note = body.resolutionNote.trim();
-  }
-  if (!existing.first_response_at && nextStatus !== 'diterima') {
-    updates.first_response_at = nowIso;
-  }
-  if (nextStatus === 'diverifikasi' && !existing.verified_at) {
-    updates.verified_at = nowIso;
-  }
-  if (nextStatus === 'diproses' && !existing.in_progress_at) {
-    updates.in_progress_at = nowIso;
-  }
-  if (nextStatus === 'selesai' && !existing.resolved_at) {
-    updates.resolved_at = nowIso;
-  }
+  await auth.db
+    .update(schema.aspirations)
+    .set({
+      status: nextStatus,
+      updatedAt: nowIso,
+      resolutionNote:
+        typeof body.resolutionNote === 'string'
+          ? body.resolutionNote.trim()
+          : existing.resolutionNote,
+      firstResponseAt:
+        !existing.firstResponseAt && nextStatus !== 'diterima' ? nowIso : existing.firstResponseAt,
+      verifiedAt:
+        nextStatus === 'diverifikasi' && !existing.verifiedAt ? nowIso : existing.verifiedAt,
+      inProgressAt:
+        nextStatus === 'diproses' && !existing.inProgressAt ? nowIso : existing.inProgressAt,
+      resolvedAt: nextStatus === 'selesai' && !existing.resolvedAt ? nowIso : existing.resolvedAt,
+    })
+    .where(eq(schema.aspirations.id, body.id));
 
-  const { data: updated, error: updErr } = await auth.adminDb
-    .from('aspirations')
-    .update(updates)
-    .eq('id', body.id)
-    .select('*')
-    .single();
-
-  if (updErr || !updated) {
-    return NextResponse.json({ error: 'Gagal memperbarui status tiket.' }, { status: 500 });
-  }
+  const updatedRows = await auth.db
+    .select()
+    .from(schema.aspirations)
+    .where(eq(schema.aspirations.id, body.id))
+    .limit(1);
 
   await auth.writeAuditLog({
     actorId: auth.session.userId,
@@ -71,13 +69,13 @@ export async function PATCH(request: Request) {
     tableName: 'aspirations',
     rowId: body.id,
     metadata: {
-      ticket_code: existing.ticket_code,
+      ticket_code: existing.ticketCode,
       from_status: existing.status,
       to_status: nextStatus,
     },
   });
 
-  return NextResponse.json({ item: updated });
+  return NextResponse.json({ item: mapAspiration(updatedRows[0]) });
 }
 
 /**
@@ -91,26 +89,30 @@ export async function POST(request: Request) {
   const body = (await request.json()) as { aspirationId?: string; reason?: string };
   if (!body.aspirationId || !body.reason || body.reason.trim().length < 10) {
     return NextResponse.json(
-      { error: 'Isi alasan pembukaan brankas identitas minimal 10 karakter untuk dicatat di audit log.' },
+      {
+        error:
+          'Isi alasan pembukaan brankas identitas minimal 10 karakter untuk dicatat di audit log.',
+      },
       { status: 400 },
     );
   }
 
-  const { data: vault, error } = await auth.adminDb
-    .from('reporter_vault')
-    .select('*')
-    .eq('aspiration_id', body.aspirationId)
-    .maybeSingle();
+  const vaultRows = await auth.db
+    .select()
+    .from(schema.reporterVault)
+    .where(eq(schema.reporterVault.aspirationId, body.aspirationId))
+    .limit(1);
 
-  if (error || !vault) {
+  if (vaultRows.length === 0) {
     return NextResponse.json(
       { error: 'Data identitas terenkripsi tidak ditemukan.' },
       { status: 404 },
     );
   }
+  const vault = vaultRows[0];
 
-  const nim = decryptVaultValue(vault.nim_encrypted);
-  const contact = vault.contact_encrypted ? decryptVaultValue(vault.contact_encrypted) : null;
+  const nim = decryptVaultValue(vault.nimEncrypted);
+  const contact = vault.contactEncrypted ? decryptVaultValue(vault.contactEncrypted) : null;
 
   await auth.writeAuditLog({
     actorId: auth.session.userId,

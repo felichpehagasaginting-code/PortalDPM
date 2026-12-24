@@ -1,25 +1,27 @@
+import { desc } from 'drizzle-orm';
+import { getDb, schema } from '@/db';
 import { AdminNav } from '@/components/admin/AdminNav';
 import { AdminRegulasiClient } from '@/components/admin/AdminRegulasiClient';
 import { requireAdmin } from '@/lib/auth';
-import { createAdminSupabaseClient } from '@/lib/supabase/admin';
+import { mapMinute, mapRegulation } from '@/lib/mappers';
 import type { MinuteRecord, Regulation } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminRegulasiPage() {
   const session = await requireAdmin({ scope: 'jdih' });
-  const adminDb = createAdminSupabaseClient();
+  const db = await getDb();
 
   let regulations: Regulation[] = [];
   let minutes: MinuteRecord[] = [];
 
-  if (adminDb) {
-    const [regRes, minRes] = await Promise.all([
-      adminDb.from('regulations').select('*').order('enacted_at', { ascending: false }),
-      adminDb.from('minutes').select('*').order('meeting_date', { ascending: false }),
+  if (db) {
+    const [regRows, minRows] = await Promise.all([
+      db.select().from(schema.regulations).orderBy(desc(schema.regulations.enactedAt)),
+      db.select().from(schema.minutes).orderBy(desc(schema.minutes.meetingDate)),
     ]);
-    regulations = (regRes.data ?? []) as Regulation[];
-    minutes = (minRes.data ?? []) as MinuteRecord[];
+    regulations = regRows.map(mapRegulation);
+    minutes = minRows.map(mapMinute);
   }
 
   return (

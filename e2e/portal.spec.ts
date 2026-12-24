@@ -1,19 +1,31 @@
 import { expect, test } from '@playwright/test';
 
-test.describe('Portal Parlemen Aksara smoke tests', () => {
+test.describe('Portal Parlemen Chronicles smoke tests', () => {
   test('Beranda loads with hero, skip link, and respects reduced motion (Mode Hemat)', async ({
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
-    await expect(page.locator('h1')).toContainText('Parlemen');
+    await expect(page.locator('h1')).toContainText('Chronicles');
     await expect(page.locator('a.skip-link')).toHaveAttribute('href', '#isi');
     await expect(page.locator('body')).toHaveClass(/hemat/);
     await expect(page.locator('#hierarki')).toBeVisible();
     await expect(page.locator('#sorot')).toBeVisible();
   });
 
+  test('Studio Chronicles renders Type and Poster modes cleanly', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+    const res = await page.goto('/studio');
+    expect(res?.status()).toBe(200);
+    await expect(page.getByRole('tab', { name: 'Type' })).toBeVisible();
+    await page.getByRole('tab', { name: 'Poster' }).click();
+    await expect(page.getByRole('heading', { name: 'Poster Studio' })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
   test('Public routes render cleanly without uncaught errors', async ({ page }) => {
+    test.setTimeout(120_000);
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
 
@@ -27,10 +39,13 @@ test.describe('Portal Parlemen Aksara smoke tests', () => {
       '/agenda',
       '/aspirasi',
       '/bantuan',
+      '/studio',
     ]) {
       const res = await page.goto(route);
       expect(res?.status()).toBe(200);
-      await expect(page.locator('main#isi')).toBeVisible();
+      if (route !== '/studio') {
+        await expect(page.locator('main#isi')).toBeVisible();
+      }
     }
     expect(errors).toEqual([]);
   });

@@ -24,7 +24,7 @@ export function AdminRegulasiClient({
   const [status, setStatus] = useState<RegulationStatus>('berlaku');
   const [enactedAt, setEnactedAt] = useState('');
   const [supersedesId, setSupersedesId] = useState('');
-  const [regPdf, setRegPdf] = useState<File | null>(null);
+  const [regPdfUrl, setRegPdfUrl] = useState('');
   const [savingReg, setSavingReg] = useState(false);
 
   // Regulation inline edit
@@ -42,13 +42,13 @@ export function AdminRegulasiClient({
   const [minType, setMinType] = useState<'paripurna' | 'komisi' | 'rkd' | 'lainnya'>('paripurna');
   const [minTitle, setMinTitle] = useState('');
   const [meetingDate, setMeetingDate] = useState('');
-  const [minPdf, setMinPdf] = useState<File | null>(null);
+  const [minPdfUrl, setMinPdfUrl] = useState('');
   const [savingMin, setSavingMin] = useState(false);
 
   async function handleCreateRegulation(e: React.FormEvent) {
     e.preventDefault();
-    if (!regPdf) {
-      showToast('Pilih file PDF regulasi terlebih dahulu');
+    if (!regPdfUrl.trim()) {
+      showToast('Tempel tautan PDF https:// regulasi terlebih dahulu');
       return;
     }
     setSavingReg(true);
@@ -62,7 +62,7 @@ export function AdminRegulasiClient({
       fd.set('status', status);
       fd.set('enactedAt', enactedAt);
       if (supersedesId) fd.set('supersedesId', supersedesId);
-      fd.set('pdf', regPdf);
+      fd.set('pdfUrl', regPdfUrl.trim());
 
       const res = await fetch('/api/admin/regulations', { method: 'POST', body: fd });
       const data = (await res.json()) as { item?: Regulation; error?: string };
@@ -75,7 +75,7 @@ export function AdminRegulasiClient({
       setTitle('');
       setSummary('');
       setEnactedAt('');
-      setRegPdf(null);
+      setRegPdfUrl('');
       showToast('Regulasi ditambahkan');
     } finally {
       setSavingReg(false);
@@ -154,8 +154,8 @@ export function AdminRegulasiClient({
 
   async function handleCreateMinute(e: React.FormEvent) {
     e.preventDefault();
-    if (!minPdf) {
-      showToast('Pilih file PDF risalah terlebih dahulu');
+    if (!minPdfUrl.trim()) {
+      showToast('Tempel tautan PDF https:// risalah terlebih dahulu');
       return;
     }
     setSavingMin(true);
@@ -165,18 +165,18 @@ export function AdminRegulasiClient({
       fd.set('type', minType);
       fd.set('title', minTitle);
       fd.set('meetingDate', meetingDate);
-      fd.set('pdf', minPdf);
+      fd.set('pdfUrl', minPdfUrl.trim());
 
       const res = await fetch('/api/admin/regulations', { method: 'POST', body: fd });
       const data = (await res.json()) as { item?: MinuteRecord; error?: string };
       if (!res.ok || !data.item) {
-        showToast(data.error ?? 'Gagal mengunggah risalah');
+        showToast(data.error ?? 'Gagal menyimpan risalah');
         return;
       }
       setMinutes((prev) => [data.item!, ...prev]);
       setMinTitle('');
       setMeetingDate('');
-      setMinPdf(null);
+      setMinPdfUrl('');
       showToast('Risalah ditambahkan');
     } finally {
       setSavingMin(false);
@@ -280,16 +280,21 @@ export function AdminRegulasiClient({
           </div>
 
           <div>
-            <label htmlFor="reg-pdf" className="mb-1.5 block text-[0.9rem] font-medium">
-              File PDF (maks 15 MB)
+            <label htmlFor="reg-pdf-url" className="mb-1.5 block text-[0.9rem] font-medium">
+              Tautan PDF regulasi (https://)
             </label>
             <input
-              id="reg-pdf"
-              type="file"
-              accept="application/pdf"
+              id="reg-pdf-url"
+              type="url"
               required
-              onChange={(e) => setRegPdf(e.target.files?.[0] ?? null)}
+              placeholder="https://drive.google.com/..."
+              className="field-input"
+              value={regPdfUrl}
+              onChange={(e) => setRegPdfUrl(e.target.value)}
             />
+            <p className="mt-1 text-[0.8rem] text-[var(--redam)]">
+              Unggah PDF ke Google Drive resmi DPM, atur akses baca publik, lalu tempel tautannya.
+            </p>
           </div>
 
           <div>
@@ -312,7 +317,7 @@ export function AdminRegulasiClient({
           </div>
 
           <button type="submit" disabled={savingReg} className="btn btn-p w-full">
-            {savingReg ? 'Mengunggah...' : 'Simpan regulasi'}
+            {savingReg ? 'Menyimpan...' : 'Simpan regulasi'}
           </button>
         </form>
 
@@ -497,20 +502,25 @@ export function AdminRegulasiClient({
           </div>
 
           <div>
-            <label htmlFor="min-pdf" className="mb-1.5 block text-[0.9rem] font-medium">
-              File PDF risalah
+            <label htmlFor="min-pdf-url" className="mb-1.5 block text-[0.9rem] font-medium">
+              Tautan PDF risalah (https://)
             </label>
             <input
-              id="min-pdf"
-              type="file"
-              accept="application/pdf"
+              id="min-pdf-url"
+              type="url"
               required
-              onChange={(e) => setMinPdf(e.target.files?.[0] ?? null)}
+              placeholder="https://drive.google.com/..."
+              className="field-input"
+              value={minPdfUrl}
+              onChange={(e) => setMinPdfUrl(e.target.value)}
             />
+            <p className="mt-1 text-[0.8rem] text-[var(--redam)]">
+              Gunakan tautan Google Drive resmi DPM dengan akses baca publik.
+            </p>
           </div>
 
           <button type="submit" disabled={savingMin} className="btn btn-p w-full">
-            {savingMin ? 'Mengunggah...' : 'Simpan risalah'}
+            {savingMin ? 'Menyimpan...' : 'Simpan risalah'}
           </button>
         </form>
 

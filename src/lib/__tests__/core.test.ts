@@ -159,26 +159,43 @@ describe('phase 2 helpers & DIM generator', () => {
   });
 });
 
-import { extractStoragePath } from '@/lib/storage-cleanup';
+import { hashPassword, sha256Hex, verifyPassword } from '@/lib/password';
+import {
+  MAX_D1_IMAGE_BYTES,
+  httpsDocumentUrlSchema,
+  optionalHttpsDocumentUrlSchema,
+  validateAttachmentForD1,
+} from '@/lib/validation-url';
 
-describe('storage cleanup helpers', () => {
-  it('extracts bucket-relative object path from Supabase Storage public URL', () => {
-    expect(
-      extractStoragePath(
-        'https://sqwlfjnewzwszeniyfpy.supabase.co/storage/v1/object/public/regulations/2027/abc-123.pdf',
-        'regulations',
-      ),
-    ).toBe('2027/abc-123.pdf');
+describe('D1 auth & storage helpers', () => {
+  it('hashes and verifies passwords with Web Crypto PBKDF2-SHA256', async () => {
+    const hash = await hashPassword('Rahasia2027!');
+    expect(hash.startsWith('pbkdf2$')).toBe(true);
+    expect(await verifyPassword('Rahasia2027!', hash)).toBe(true);
+    expect(await verifyPassword('SalahBanget!', hash)).toBe(false);
+    expect(await verifyPassword('Rahasia2027!', 'invalid-hash')).toBe(false);
+  });
 
-    expect(
-      extractStoragePath(
-        'https://sqwlfjnewzwszeniyfpy.supabase.co/storage/v1/object/public/profil/foto.webp?t=123',
-        'profil',
-      ),
-    ).toBe('foto.webp');
+  it('produces deterministic SHA-256 hex for session tokens', async () => {
+    const a = await sha256Hex('token-sample-123');
+    const b = await sha256Hex('token-sample-123');
+    expect(a).toBe(b);
+    expect(a).toHaveLength(64);
+  });
 
-    expect(extractStoragePath('https://example.com/other.pdf', 'regulations')).toBeNull();
-    expect(extractStoragePath(null, 'regulations')).toBeNull();
+  it('accepts only https:// document URLs and rejects unsafe schemes', () => {
+    expect(httpsDocumentUrlSchema.safeParse('https://drive.google.com/file/d/abc/view').success).toBe(
+      true,
+    );
+    expect(httpsDocumentUrlSchema.safeParse('http://example.com/doc.pdf').success).toBe(false);
+    expect(httpsDocumentUrlSchema.safeParse('javascript:alert(1)').success).toBe(false);
+    expect(optionalHttpsDocumentUrlSchema.safeParse('').data).toBeNull();
+  });
+
+  it('enforces D1 image attachment MIME type and 1.5 MB ceiling', () => {
+    expect(validateAttachmentForD1('image/webp', 120_000).ok).toBe(true);
+    expect(validateAttachmentForD1('application/pdf', 100_000).ok).toBe(false);
+    expect(validateAttachmentForD1('image/jpeg', MAX_D1_IMAGE_BYTES + 1).ok).toBe(false);
   });
 });
 
@@ -238,5 +255,61 @@ describe('home summary helpers', () => {
     expect(samples).toHaveLength(5);
     expect(samples[0]).toMatchObject({ level: 1, id: 'r1', docNumber: 'AD/ART 2027' });
     expect(samples[4]).toMatchObject({ level: 5, id: null });
+  });
+});
+
+import { getClientIp } from '@/lib/rate-limit';
+
+describe('getClientIp', () => {
+  it('prefers cf-connecting-ip over x-forwarded-for and x-real-ip', () => {
+    const headers = new Headers({
+      'cf-connecting-ip': '203.0.113.10',
+      'x-forwarded-for': '198.51.100.2, 10.0.0.1',
+      'x-real-ip': '192.0.2.5',
+    });
+    expect(getClientIp(headers)).toBe('203.0.113.10');
+  });
+
+  it('falls back to x-forwarded-for, x-real-ip, and localhost', () => {
+    expect(getClientIp(new Headers({ 'x-forwarded-for': '198.51.100.2, 10.0.0.1' }))).toBe(
+      '198.51.100.2',
+    );
+    expect(getClientIp(new Headers({ 'x-real-ip': '192.0.2.5' }))).toBe('192.0.2.5');
+    expect(getClientIp(new Headers())).toBe('127.0.0.1');
+  });
+});
+
+import {
+  BOTANICAL_PALETTES,
+  DEFAULT_PALETTE_INDEX,
+  MOTION_PRESETS,
+  getPaletteByIndex,
+} from '@/lib/botanical/palettes';
+import { createSeededRng } from '@/lib/botanical/engine';
+import { escapeXml, sanitizeFileSlug } from '@/lib/botanical/export';
+
+describe('botanical engine helpers', () => {
+  it('defaults to Linen palette with 10 palettes and 7 presets', () => {
+    expect(BOTANICAL_PALETTES).toHaveLength(10);
+    expect(MOTION_PRESETS).toHaveLength(7);
+    const active = getPaletteByIndex(DEFAULT_PALETTE_INDEX);
+    expect(active.palette.id).toBe('linen');
+    expect(active.bg).toBe('#F1EBE0');
+    expect(active.colors.flower).toBe('#D9472B');
+    expect(active.colors.stem).toBe('#5E6B4E');
+  });
+
+  it('produces deterministic sequences from createSeededRng', () => {
+    const a = createSeededRng(2027);
+    const b = createSeededRng(2027);
+    const seqA = [a(), a(), a()];
+    const seqB = [b(), b(), b()];
+    expect(seqA).toEqual(seqB);
+  });
+
+  it('escapes XML characters and sanitizes export file slugs', () => {
+    expect(escapeXml('<a&"b\'>')).toBe('&lt;a&amp;&quot;b&apos;&gt;');
+    expect(sanitizeFileSlug('  Red Poppy!! 2027  ')).toBe('red-poppy-2027');
+    expect(sanitizeFileSlug('***')).toBe('chronicles');
   });
 });

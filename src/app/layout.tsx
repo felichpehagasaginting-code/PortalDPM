@@ -21,23 +21,32 @@ const jakarta = localFont({
   variable: '--font-sans',
 });
 
+const playfair = localFont({
+  src: './fonts/playfair-display-latin-600.woff2',
+  weight: '600',
+  style: 'normal',
+  display: 'swap',
+  preload: false,
+  variable: '--font-serif',
+});
+
 export const metadata: Metadata = {
   metadataBase: new URL(
     process.env.NEXT_PUBLIC_SITE_URL || 'https://parlemenaksara.vercel.app',
   ),
   title: {
-    default: 'Parlemen Aksara — DPM Poltek CWE',
-    template: '%s — Parlemen Aksara',
+    default: 'Parlemen Chronicles — DPM Poltek CWE',
+    template: '%s — Parlemen Chronicles',
   },
   description:
-    'Portal digital Dewan Perwakilan Mahasiswa Politeknik Kelapa Sawit Citra Widya Edukasi: JDIH, PROLEGMAS, risalah sidang, dan layanan aspirasi mahasiswa.',
+    'Rumah terbuka DPM Politeknik Kelapa Sawit Citra Widya Edukasi: aturan kampus, catatan sidang, rapor ormawa, ruang aspirasi, dan Studio Chronicles.',
 };
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
-  themeColor: '#EEF1EB',
+  themeColor: '#F1EBE0',
 };
 
 export default function RootLayout({
@@ -46,7 +55,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id" className={`${bricolage.variable} ${jakarta.variable}`}>
+    <html lang="id" className={`${bricolage.variable} ${jakarta.variable} ${playfair.variable}`}>
       <body id="atas">
         <a className="skip-link" href="#isi">
           Lompat ke isi

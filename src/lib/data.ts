@@ -1,4 +1,5 @@
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { asc, desc, eq, gte } from 'drizzle-orm';
+import { getDb, schema } from '@/db';
 import { getDaysRemaining, isConsultationOpen } from '@/lib/constants';
 import {
   buildHierarchySamples,
@@ -6,7 +7,8 @@ import {
   type HierarchySample,
   type OrmawaKpiItem,
 } from '@/lib/home-helpers';
-import type { Bill, EventItem, KpiScore, MinuteRecord, PortalMeta, Regulation } from '@/types/database';
+import { mapBill, mapEvent, mapKpiScore } from '@/lib/mappers';
+import type { Bill, EventItem, KpiScore, PortalMeta } from '@/types/database';
 
 export const DEFAULT_PORTAL_META: PortalMeta = {
   periode: '2027',
@@ -46,26 +48,28 @@ export interface HomeSummaryData {
 }
 
 export async function getPortalMeta(): Promise<PortalMeta> {
-  const supabase = await createServerSupabaseClient();
-  if (!supabase) return DEFAULT_PORTAL_META;
+  const db = await getDb();
+  if (!db) return DEFAULT_PORTAL_META;
 
-  const { data } = await supabase
-    .from('site_settings')
-    .select('value')
-    .eq('key', 'portal_meta')
-    .maybeSingle();
+  try {
+    const rows = await db
+      .select({ valueJson: schema.siteSettings.valueJson })
+      .from(schema.siteSettings)
+      .where(eq(schema.siteSettings.key, 'portal_meta'))
+      .limit(1);
 
-  if (!data?.value) return DEFAULT_PORTAL_META;
-  return {
-    ...DEFAULT_PORTAL_META,
-    ...(data.value as Partial<PortalMeta>),
-  };
+    if (rows.length === 0) return DEFAULT_PORTAL_META;
+    const parsed = JSON.parse(rows[0].valueJson) as Partial<PortalMeta>;
+    return { ...DEFAULT_PORTAL_META, ...parsed };
+  } catch {
+    return DEFAULT_PORTAL_META;
+  }
 }
 
 export async function getHomeSummaryData(): Promise<HomeSummaryData> {
-  const supabase = await createServerSupabaseClient();
+  const db = await getDb();
 
-  if (!supabase) {
+  if (!db) {
     return {
       meta: DEFAULT_PORTAL_META,
       activeRegulationsCount: null,
@@ -85,65 +89,88 @@ export async function getHomeSummaryData(): Promise<HomeSummaryData> {
 
   const todayIso = new Date().toISOString().slice(0, 10);
 
-  const [meta, metricsRes, regRes, billsRes, minutesRes, kpiRes, nextEventRes] =
+  const [meta, regRows, billRows, minuteRows, kpiRawRows, aspRows, eventRows] =
     await Promise.all([
       getPortalMeta(),
-      supabase.rpc('get_home_metrics'),
-      supabase
-        .from('regulations')
-        .select('id, level, title, summary, doc_number, status, enacted_at')
-        .order('enacted_at', { ascending: false })
-        .limit(30),
-      supabase.from('bills').select('*').order('sort_order', { ascending: true }),
-      supabase
-        .from('minutes')
-        .select('id, title, meeting_date, is_on_time')
-        .order('meeting_date', { ascending: false })
+      db
+        .select({
+          id: schema.regulations.id,
+          level: schema.regulations.level,
+          title: schema.regulations.title,
+          summary: schema.regulations.summary,
+          doc_number: schema.regulations.docNumber,
+          status: schema.regulations.status,
+          enacted_at: schema.regulations.enactedAt,
+        })
+        .from(schema.regulations)
+        .orderBy(desc(schema.regulations.enactedAt)),
+      db.select().from(schema.bills).orderBy(asc(schema.bills.sortOrder)),
+      db
+        .select({
+          id: schema.minutes.id,
+          title: schema.minutes.title,
+          meetingDate: schema.minutes.meetingDate,
+          isOnTime: schema.minutes.isOnTime,
+        })
+        .from(schema.minutes)
+        .orderBy(desc(schema.minutes.meetingDate))
         .limit(3),
-      supabase.from('kpi_scores').select('*').order('created_at', { ascending: false }),
-      supabase
-        .from('events')
-        .select('*')
-        .gte('event_date', todayIso)
-        .order('event_date', { ascending: true })
+      db.select().from(schema.kpiScores).orderBy(desc(schema.kpiScores.createdAt)),
+      db
+        .select({
+          createdAt: schema.aspirations.createdAt,
+          firstResponseAt: schema.aspirations.firstResponseAt,
+        })
+        .from(schema.aspirations),
+      db
+        .select()
+        .from(schema.events)
+        .where(gte(schema.events.eventDate, todayIso))
+        .orderBy(asc(schema.events.eventDate))
         .limit(3),
     ]);
 
-  const metricsRows = (metricsRes.data ?? []) as Array<{
-    active_regulations_count: number;
-    total_regulations_count: number;
-    passed_bills_count: number;
-    total_bills_count: number;
-    responded_within_48h_pct: number | null;
-    avg_kpi_score: number | null;
-  }>;
-  const m = metricsRows[0];
-
-  const bills = (billsRes.data ?? []) as Bill[];
+  const bills = billRows.map(mapBill);
   const openBill = bills.find((b) =>
     isConsultationOpen(b.stage, b.consult_start, b.consult_end),
   );
 
-  const kpiRows = (kpiRes.data ?? []) as KpiScore[];
+  const kpiRows = kpiRawRows.map(mapKpiScore);
   const sampleKpi =
     kpiRows.length > 0
       ? [...kpiRows].sort((a, b) => Number(b.total) - Number(a.total))[0]
       : null;
   const ormawaKpiSummary = buildOrmawaKpiSummary(kpiRows);
+  const avgKpiScore =
+    kpiRows.length > 0
+      ? Math.round((kpiRows.reduce((acc, r) => acc + r.total, 0) / kpiRows.length) * 10) / 10
+      : null;
 
-  const regulations = (regRes.data ?? []) as Pick<
-    Regulation,
-    'id' | 'level' | 'title' | 'summary' | 'doc_number' | 'status' | 'enacted_at'
-  >[];
-  const hierarchySamples = buildHierarchySamples(regulations);
+  const activeRegs = regRows.filter((r) => r.status === 'berlaku').length;
+  const passedBills = bills.filter((b) => b.stage === 5).length;
 
-  const minuteRows = (minutesRes.data ?? []) as Pick<
-    MinuteRecord,
-    'id' | 'title' | 'meeting_date' | 'is_on_time'
-  >[];
+  let respondedWithin48hPct: number | null = null;
+  if (aspRows.length > 0) {
+    const onTimeCount = aspRows.filter((a) => {
+      if (!a.firstResponseAt) return false;
+      const diffMs = new Date(a.firstResponseAt).getTime() - new Date(a.createdAt).getTime();
+      return diffMs <= 48 * 60 * 60 * 1000;
+    }).length;
+    respondedWithin48hPct = Math.round((onTimeCount / aspRows.length) * 100);
+  }
+
+  const typedRegs = regRows.map((r) => ({
+    id: r.id,
+    level: r.level as 1 | 2 | 3 | 4 | 5,
+    doc_number: r.doc_number,
+    title: r.title,
+    status: r.status as 'berlaku' | 'diubah' | 'dicabut',
+    enacted_at: r.enacted_at,
+  }));
+  const hierarchySamples = buildHierarchySamples(typedRegs);
 
   const latestDocuments = [
-    ...regulations.slice(0, 3).map((r) => ({
+    ...regRows.slice(0, 3).map((r) => ({
       id: `reg-${r.id}`,
       kind: 'Regulasi' as const,
       badgeLabel: `Level ${r.level}`,
@@ -157,18 +184,18 @@ export async function getHomeSummaryData(): Promise<HomeSummaryData> {
       kind: 'Risalah' as const,
       badgeLabel: 'Risalah',
       title: min.title,
-      summary: min.is_on_time
+      summary: min.isOnTime
         ? 'Notulensi sidang diunggah tepat waktu (≤ H+3).'
         : 'Notulensi dan catatan persidangan resmi.',
-      date: min.meeting_date,
-      isOnTime: min.is_on_time,
+      date: min.meetingDate,
+      isOnTime: Boolean(min.isOnTime),
       href: '/regulasi/risalah',
     })),
   ]
     .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
     .slice(0, 3);
 
-  const upcomingEvents = (nextEventRes.data ?? []) as EventItem[];
+  const upcomingEvents = eventRows.map(mapEvent);
   const nextEv = upcomingEvents[0];
 
   const nextMeeting = nextEv
@@ -179,16 +206,11 @@ export async function getHomeSummaryData(): Promise<HomeSummaryData> {
 
   return {
     meta,
-    activeRegulationsCount:
-      m && Number(m.total_regulations_count) > 0
-        ? Number(m.active_regulations_count)
-        : null,
-    passedBillsCount:
-      m && Number(m.total_bills_count) > 0 ? Number(m.passed_bills_count) : null,
-    totalPriorityBills: m && Number(m.total_bills_count) > 0 ? Number(m.total_bills_count) : 4,
-    respondedWithin48hPct:
-      m && m.responded_within_48h_pct !== null ? Number(m.responded_within_48h_pct) : null,
-    avgKpiScore: m && m.avg_kpi_score !== null ? Number(m.avg_kpi_score) : null,
+    activeRegulationsCount: regRows.length > 0 ? activeRegs : null,
+    passedBillsCount: bills.length > 0 ? passedBills : null,
+    totalPriorityBills: bills.length > 0 ? bills.length : 4,
+    respondedWithin48hPct,
+    avgKpiScore,
     sampleKpi,
     ormawaKpiSummary,
     hierarchySamples,

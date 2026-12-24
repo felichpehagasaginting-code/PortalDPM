@@ -1,7 +1,7 @@
-# PRD.md — Portal Parlemen Aksara
+# PRD.md — Portal Parlemen Chronicles
 
 **Produk:** Portal digital DPM Politeknik Kelapa Sawit Citra Widya Edukasi, periode 2026–2027
-**Versi:** 2.0 (selaras dengan *Grand Design Parlemen Aksara* dan DESIGN.md v2.0)
+**Versi:** 2.1 (Rebrand ke *Parlemen Chronicles* + modul interaktif `/studio` tipografi botani)
 **Pemilik:** Dewan Inti dan Badan TI & PDD
 **Target MVP:** akhir Bulan 2 kepengurusan (Quick Win 1)
 

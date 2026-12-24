@@ -29,7 +29,7 @@ export function AdminRisetClient({
   const [briefSummary, setBriefSummary] = useState('');
   const [briefStatus, setBriefStatus] = useState<DirectorateStatus>('diajukan');
   const [briefNote, setBriefNote] = useState('');
-  const [briefPdf, setBriefPdf] = useState<File | null>(null);
+  const [briefPdfUrl, setBriefPdfUrl] = useState('');
   const [savingBrief, setSavingBrief] = useState(false);
 
   async function createWave(e: React.FormEvent) {
@@ -88,7 +88,7 @@ export function AdminRisetClient({
       fd.set('recommendationSummary', briefSummary);
       fd.set('directorateStatus', briefStatus);
       fd.set('directorateNote', briefNote);
-      if (briefPdf) fd.set('pdf', briefPdf);
+      if (briefPdfUrl.trim()) fd.set('pdfUrl', briefPdfUrl.trim());
 
       const res = await fetch('/api/admin/riset', { method: 'POST', body: fd });
       const data = (await res.json()) as { item?: PolicyBrief; error?: string };
@@ -101,7 +101,7 @@ export function AdminRisetClient({
       setBriefTopic('');
       setBriefSummary('');
       setBriefNote('');
-      setBriefPdf(null);
+      setBriefPdfUrl('');
       showToast('Policy Brief ditambahkan');
     } finally {
       setSavingBrief(false);
@@ -286,15 +286,20 @@ export function AdminRisetClient({
             />
           </div>
           <div>
-            <label className="mb-1 block text-[0.88rem] font-medium">PDF Policy Brief (opsional)</label>
+            <label htmlFor="brief-pdf-url" className="mb-1 block text-[0.88rem] font-medium">
+              Tautan PDF Policy Brief (https://, opsional)
+            </label>
             <input
-              type="file"
-              accept="application/pdf"
-              onChange={(e) => setBriefPdf(e.target.files?.[0] ?? null)}
+              id="brief-pdf-url"
+              type="url"
+              placeholder="https://drive.google.com/..."
+              className="field-input"
+              value={briefPdfUrl}
+              onChange={(e) => setBriefPdfUrl(e.target.value)}
             />
           </div>
           <button type="submit" disabled={savingBrief} className="btn btn-p w-full">
-            {savingBrief ? 'Mengunggah...' : 'Simpan Policy Brief'}
+            {savingBrief ? 'Menyimpan...' : 'Simpan Policy Brief'}
           </button>
         </form>
 

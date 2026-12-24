@@ -5,8 +5,11 @@ import { RegulasiSubnav } from '@/components/regulasi/RegulasiSubnav';
 import { ProlegmasView } from '@/components/regulasi/ProlegmasView';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { GlossaryTerm } from '@/components/ui/GlossaryTerm';
+import { asc } from 'drizzle-orm';
+import { getDb, schema } from '@/db';
 import { getPortalMeta } from '@/lib/data';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { mapBill } from '@/lib/mappers';
+import { getConsultationCounts } from '@/lib/queries/tickets';
 import type { Bill } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
@@ -22,25 +25,22 @@ export default async function ProlegmasPage({
 }: {
   searchParams: Promise<{ bill?: string }>;
 }) {
-  const [{ bill }, meta, supabase] = await Promise.all([
+  const [{ bill }, meta, db] = await Promise.all([
     searchParams,
     getPortalMeta(),
-    createServerSupabaseClient(),
+    getDb(),
   ]);
 
   let bills: Bill[] = [];
-  const consultationCounts: Record<string, number> = {};
+  let consultationCounts: Record<string, number> = {};
 
-  if (supabase) {
-    const [bRes, cRes] = await Promise.all([
-      supabase.from('bills').select('*').order('sort_order', { ascending: true }),
-      supabase.rpc('get_consultation_counts'),
+  if (db) {
+    const [bRows, counts] = await Promise.all([
+      db.select().from(schema.bills).orderBy(asc(schema.bills.sortOrder)),
+      getConsultationCounts(db),
     ]);
-    bills = (bRes.data ?? []) as Bill[];
-    const rows = (cRes.data ?? []) as Array<{ bill_id: string; feedback_count: number }>;
-    rows.forEach((r) => {
-      consultationCounts[r.bill_id] = Number(r.feedback_count ?? 0);
-    });
+    bills = bRows.map(mapBill);
+    consultationCounts = counts;
   }
 
   return (
