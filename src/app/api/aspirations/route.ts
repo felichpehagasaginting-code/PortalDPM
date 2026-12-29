@@ -3,7 +3,13 @@ import { NextResponse } from 'next/server';
 import { getDb, schema } from '@/db';
 import { writeAuditLog } from '@/lib/audit';
 import { encryptVaultValue } from '@/lib/crypto';
+import { logServerError } from '@/lib/logger';
 import { validateActiveStudentNim } from '@/lib/nim-validator';
+import {
+  buildNewAspirationEmail,
+  scheduleBackgroundTask,
+  sendAdminNotificationEmail,
+} from '@/lib/notify';
 import { allocateTicketCode } from '@/lib/queries/tickets';
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 import { aspirationCreateSchema } from '@/lib/validation';
@@ -117,7 +123,8 @@ export async function POST(request: Request) {
         createdAt: nowIso,
       });
     }
-  } catch {
+  } catch (err) {
+    logServerError('api/aspirations:insert', err, { category: parsed.data.category });
     await db.delete(schema.aspirations).where(eq(schema.aspirations.id, id));
     return NextResponse.json(
       { error: 'Gagal menyimpan aspirasi secara aman. Pengiriman dibatalkan.' },
@@ -138,6 +145,17 @@ export async function POST(request: Request) {
       has_attachment: Boolean(attachmentMeta),
     },
   });
+
+  await scheduleBackgroundTask(
+    sendAdminNotificationEmail(
+      buildNewAspirationEmail({
+        ticketCode,
+        category: parsed.data.category,
+        isAnonymous: parsed.data.isAnonymous,
+        slaDeadlineAt,
+      }),
+    ),
+  );
 
   return NextResponse.json(
     {

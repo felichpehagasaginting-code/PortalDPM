@@ -1,0 +1,35 @@
+name: Maintenance & SLA Reminder Cron
+
+# Membutuhkan GitHub Repository Secret:
+# - CRON_SECRET (sama dengan secret CRON_SECRET di Cloudflare Worker chronicles)
+on:
+  schedule:
+    - cron: '0 1,13 * * *' # 08:00 WIB dan 20:00 WIB setiap hari
+  workflow_dispatch:
+
+concurrency:
+  group: maintenance-cron
+  cancel-in-progress: false
+
+jobs:
+  maintenance:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Worker maintenance and SLA reminder
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SITE_URL: https://chronicles.dpmcwe.workers.dev
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "CRON_SECRET belum diset di GitHub Secrets; melewati eksekusi."
+            exit 0
+          fi
+          HTTP_CODE=$(curl -sS -o response.json -w "%{http_code}" \
+            -X POST "${SITE_URL}/api/internal/maintenance" \
+            -H "Authorization: Bearer ${CRON_SECRET}")
+          cat response.json
+          echo ""
+          echo "HTTP_CODE=${HTTP_CODE}"
+          if [ "$HTTP_CODE" -ne 200 ]; then
+            exit 1
+          fi

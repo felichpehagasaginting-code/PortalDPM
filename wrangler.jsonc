@@ -23,5 +23,10 @@
 			"database_id": "1424e18f-17de-49cb-8f9f-b6c0bca5e15f",
 			"migrations_dir": "drizzle/migrations"
 		}
-	]
+	],
+	"observability": {
+		"logs": {
+			"enabled": true
+		}
+	}
 }
