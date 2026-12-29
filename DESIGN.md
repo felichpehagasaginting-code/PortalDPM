@@ -1,9 +1,16 @@
 # DESIGN.md — Parlemen Chronicles
 
 Portal DPM Politeknik Kelapa Sawit Citra Widya Edukasi, periode 2026–2027.
-Versi 2.1 (Rebrand ke **Parlemen Chronicles**, wordmark botani `chronicles` + palet hibrida Butter di Hero/Footer/Studio).
+Versi 2.2 (Penyelarasan ekosistem **Parlemen Chronicles × Smart Pemira**, hub `/pemira`, palet Linen + Field + Poppy terpadu).
 
 Dokumen ini dibaca oleh developer dan AI coding agent. Kalau ada konflik antara dokumen ini dan insting default, **dokumen ini menang**.
+
+## Pembaruan v2.2 (Sinkronisasi Ekosistem Smart Pemira)
+
+- **Sistem desain bersama:** **Smart Pemira** (`smart-pemira-poltek-cwe.vercel.app`) memakai palet **Linen (`#F1EBE0`) + Field (`#22301F`) + Poppy (`#D9472B`/`#A8341F`)** dan 3 font *self-hosted* yang sama (`Bricolage Grotesque`, `Plus Jakarta Sans`, `Playfair Display 600`), ditambah `<BotanicalSprig />` & `<ChroniclesBrandMark />`.
+- **Elevasi hibrida:** halaman kerja/operator/publik memakai gaya *flat editorial* (`1px` border, tanpa shadow); khusus bilik suara `/pemilih` di Smart Pemira memakai `border-[1.5px]` + `shadow-[2px_2px_0]` ringan untuk kejelasan tekan di layar ponsel.
+- **Aturan kontras Poppy:** teks gelap `#1E1B18` di atas `#D9472B` hanya `3.99:1` (gagal AA), sehingga tombol/teks merah-poppy wajib memakai `#A8341F` (`5.57:1` di Linen, `5.87:1` dengan teks `#F6F1E6`).
+- **Hub `/pemira`:** halaman kerja tenang (tanpa GSAP/Lenis, budget ≤ 25 KB app JS) yang menampilkan status live Smart Pemira secara *read-only* tanpa angka perolehan suara.
 
 ## Pembaruan v2.1 (Chronicles & Botanical Typography)
 

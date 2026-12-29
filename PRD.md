@@ -1,7 +1,7 @@
 # PRD.md — Portal Parlemen Chronicles
 
 **Produk:** Portal digital DPM Politeknik Kelapa Sawit Citra Widya Edukasi, periode 2026–2027
-**Versi:** 2.1 (Rebrand ke *Parlemen Chronicles* + modul interaktif `/studio` tipografi botani)
+**Versi:** 2.2 (*Parlemen Chronicles* + production hardening Wave A–D + hub `/pemira` tersinkron dengan Smart Pemira)
 **Pemilik:** Dewan Inti dan Badan TI & PDD
 **Target MVP:** akhir Bulan 2 kepengurusan (Quick Win 1)
 
@@ -66,7 +66,7 @@ Prioritas desain: mahasiswa kampus dan mahasiswa PKL. Yang lain mengikuti.
 
 ### Di luar cakupan
 
-- **E-voting Pemira.** Sesuai Grand Design Bab II.5.1, SmartPemira dikelola KPUM independen. Portal hanya memuat info regulasi Pemira dan satu tautan keluar.
+- **E-voting Pemira.** Sesuai Grand Design Bab II.5.1, pemungutan suara Smart Pemira tetap dikelola KPUM independen (Vercel + Turso). Portal Chronicles hanya menyediakan halaman hub **`/pemira`** yang membaca status live publik (`GET /api/public/portal` — buka/tutup, freeze, pleno, partisipasi, daftar paslon **tanpa angka perolehan suara**), info regulasi Pemira, dan tautan keluar ke bilik suara, cek struk, serta verifikasi Berita Acara.
 - **Akuntansi atau ERP.** Laporan keuangan cukup berupa ringkasan bulanan (PDF atau tabel).
 - **Mode gelap, multi-bahasa, aplikasi mobile, notifikasi push.** Tidak di dua fase ini.
 - **Service worker dan PWA penuh.** Cukup draf luring di `localStorage` (lihat F4.4).
@@ -98,11 +98,12 @@ Prioritas desain: mahasiswa kampus dan mahasiswa PKL. Yang lain mengikuti.
 
 ### Aspirasi
 
-- **F4.1** Kategori: fasilitas praktikum, asrama, beasiswa BPDPKS, K3 / barak / uang saku PKL, kinerja ormawa, lainnya. Lampiran foto maksimal 5 MB, dikompres di perangkat sebelum dikirim.
-- **F4.2** NIM wajib untuk mencegah spam. Jika pelapor memilih anonim, sistem menyimpan hash NIM (dengan salt) di tabel aspirasi, dan NIM terenkripsi di tabel terpisah yang hanya bisa dibaca Dewan Inti dan Komisi III (RLS). Identitas tidak pernah dibuka ke pihak terlapor.
-- **F4.3** Kode tiket `ASP-2026-XXXX`. Pelacak publik tanpa login dengan status: Diterima, Diverifikasi (target ≤ 48 jam), Diproses, Selesai.
-- **F4.4** Draf form disimpan otomatis di `localStorage` perangkat. Saat daring kembali, pengguna melihat pita "Draf belum terkirim" dengan tombol kirim. Pengiriman otomatis di latar belakang tidak dibuat di MVP.
-- **F4.5** Pembatasan laju (rate limit) pada form aspirasi dan form uji publik.
+- **F4.1** Kategori: fasilitas praktikum, asrama, beasiswa BPDPKS, K3 / barak / uang saku PKL, kinerja ormawa, lainnya. Lampiran foto dikompres adaptif di perangkat (≤ 1,45 MB, guard server 1,5 MB) dan disimpan sebagai `BLOB` privat di D1.
+- **F4.2** NIM wajib untuk mencegah spam. Jika pelapor memilih anonim, sistem menyimpan hash NIM (HMAC-SHA256) di tabel aspirasi, dan NIM terenkripsi AES-256-GCM di tabel terpisah `reporter_vault` yang hanya bisa dibaca admin `aspirasi`/Dewan Inti dengan alasan wajib (masuk audit log). Identitas tidak pernah dibuka ke pihak terlapor.
+- **F4.3** Kode tiket `ASP-YYYY-XXXX-RRR` (3 karakter acak anti-enumerasi, kompatibel dengan kode lama `ASP-YYYY-XXXX`). Pelacak publik tanpa login dengan rate limit `25/5 menit` dan status: Diterima, Diverifikasi (target ≤ 48 jam), Diproses, Selesai.
+- **F4.4** Draf form aspirasi dan masukan pasal PROLEGMAS disimpan otomatis di `localStorage` perangkat. Saat daring kembali, pengguna melihat pita "Draf belum terkirim" dengan tombol kirim.
+- **F4.5** Pembatasan laju (rate limit D1) dan dukungan opsional Cloudflare Turnstile pada form aspirasi, uji publik, SELEGTIF, dan login admin (kuota Wi-Fi kampus `30/jam` IP + `3–6/jam` per hash NIM saat Turnstile aktif).
+- **F4.6** Operasional & keandalan produksi: checklist go-live di `/admin`, ganti sandi mandiri (`/admin/akun`) + reset sandi & guard *last-superadmin*, siklus angkatan NIM (`/admin/mahasiswa`), konfirmasi hapus aksesibel, security headers + verifikasi same-origin CSRF, `/api/health`, notifikasi email tanpa PII (Apps Script + SLA ≤ 12 jam cron), dan backup D1 terenkripsi harian.
 
 ### Rapor KPI (fase 2)
 
