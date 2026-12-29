@@ -32,7 +32,7 @@ const playfair = localFont({
 
 export const metadata: Metadata = {
   metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL || 'https://parlemenaksara.vercel.app',
+    process.env.NEXT_PUBLIC_SITE_URL || 'https://chronicles.dpmcwe.workers.dev',
   ),
   title: {
     default: 'Parlemen Chronicles — DPM Poltek CWE',

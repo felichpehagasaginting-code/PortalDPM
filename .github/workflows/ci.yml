@@ -23,8 +23,18 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      - name: Apply local D1 migrations and seed
+        run: |
+          pnpm exec wrangler d1 migrations apply portal-dpm-db --local
+          pnpm exec wrangler d1 execute portal-dpm-db --local --file=./drizzle/seed.sql
+
       - run: pnpm test
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm build
       - run: pnpm check:budget
+
+      - name: Install Playwright Chromium & run E2E smoke tests
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          pnpm test:e2e

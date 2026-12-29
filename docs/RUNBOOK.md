@@ -54,14 +54,46 @@ Dokumen ini disiapkan untuk Dewan Inti, Badan TI & PDD, serta **minimal 2 admin 
      - `CLOUDFLARE_ACCOUNT_ID`
    - Buka tab **Actions → Deploy Cloudflare Workers → Run workflow** untuk merilis versi baru.
 
-## 4. Backup, Privasi & Keamanan
+## 4. Notifikasi Email (Gratis) & Pengingat SLA 48 Jam
 
-- Backup berkala database D1:
+1. **Pasang Google Apps Script di akun `dpmpoltekcwe@gmail.com`:**
+   - Salin [docs/apps-script-email-forwarder.gs](./apps-script-email-forwarder.gs) ke `script.google.com` → Deploy sebagai **Web app** (*Execute as: Me*, *Who has access: Anyone*).
+   - Set Script Properties: `NOTIFY_SECRET` (string acak) dan `NOTIFY_TO` (`dpmpoltekcwe@gmail.com` atau daftar email dipisah koma).
+   - Simpan secret di Cloudflare Worker:
+     ```powershell
+     pnpm exec wrangler secret put NOTIFY_EMAIL_PROVIDER   # isi: apps_script
+     pnpm exec wrangler secret put NOTIFY_WEBHOOK_URL      # URL Web App Apps Script
+     pnpm exec wrangler secret put NOTIFY_WEBHOOK_SECRET   # sama dengan NOTIFY_SECRET
+     ```
+   - Pasang **Gmail Filter** pada subjek `[Parlemen Chronicles]` dan `[Pengingat SLA 48 Jam]` untuk meneruskan otomatis ke email Waketum I, Waketum II, dan Komisi III (atau kirim ringkasannya ke grup WhatsApp).
+   - **Privasi:** email notifikasi hanya memuat kode tiket, kategori, batas SLA, dan tautan `/admin/aspirasi` (nol deskripsi & nol NIM).
+
+2. **Aktifkan Cron Pemeliharaan & Pengingat SLA 12 Jam:**
+   - Buat secret acak minimal 24 karakter lalu simpan ke **Cloudflare Worker (`CRON_SECRET`)** dan **GitHub Secret (`CRON_SECRET`)**.
+   - Workflow `.github/workflows/maintenance-cron.yml` otomatis memanggil `POST /api/internal/maintenance` pukul `08.00` & `20.00 WIB` untuk membersihkan sesi/rate-limit kedaluwarsa dan mengirim email pengingat bila ada tiket dengan sisa SLA ≤ 12 jam.
+
+## 5. Cloudflare Turnstile Anti-Bot (Opsional, Gratis)
+
+- Buat widget di **Cloudflare Dashboard → Turnstile** untuk domain `chronicles.dpmcwe.workers.dev` (mode *Managed*).
+- Simpan `TURNSTILE_SECRET_KEY` via `pnpm exec wrangler secret put TURNSTILE_SECRET_KEY`, dan set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` sebagai variable build/deploy.
+- Saat Turnstile aktif, kuota IP Wi-Fi kampus pada form aspirasi/uji publik/SELEGTIF otomatis naik menjadi `30 req/jam` per IP dengan batas tambahan per hash NIM (`3–6 req/jam`).
+
+## 6. Backup Terenkripsi, Restore & Keamanan
+
+- **Backup otomatis harian:** `.github/workflows/backup-d1.yml` berjalan setiap hari pukul `03.00 WIB`, mengekspor `portal-dpm-db`, menguji integritas restore di SQLite, mengenkripsi dump dengan AES-256 (`BACKUP_ENCRYPTION_PASSPHRASE`), dan menyimpan artifact terenkripsi selama 30 hari.
+- **Cara dekripsi & restore darurat:**
+  ```bash
+  openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -in backup-dpm-YYYY-MM-DD.sql.enc -out restore.sql
+  pnpm exec wrangler d1 execute portal-dpm-db --remote --file=./restore.sql
+  rm -f restore.sql
+  ```
+- Backup manual cepat:
   ```powershell
   pnpm exec wrangler d1 export portal-dpm-db --remote --output=backup-dpm.sql
   ```
-- **Privasi NIM pengurus:** NIM Wakil Ketua Umum I/II (dan pengurus lain bila ditambahkan) disimpan terpisah pada key `site_settings.leadership_private` yang hanya dibaca & diubah oleh `superadmin` melalui `/admin/profil`. **Jangan pernah** menaruh NIM mentah di `portal_meta`, `drizzle/seed.sql`, atau file publik di Git.
+- **Ganti & reset kata sandi:** setiap pengurus dapat mengganti sandinya sendiri di `/admin/akun` (sesi perangkat lain otomatis keluar). Jika lupa sandi, `superadmin` dapat mereset dari `/admin/mahasiswa` (sistem menolak penonaktifan satu-satunya `superadmin` aktif).
+- **Admin cadangan lintas angkatan:** tambahkan akun `superadmin` untuk **Wakil Ketua Umum I** (Angkatan 2025) & **Wakil Ketua Umum II** (Angkatan 2026) melalui `/admin/mahasiswa`, dan bagikan `BACKUP_ENCRYPTION_PASSPHRASE` secara aman kepada keduanya.
+- **Privasi NIM pengurus:** NIM Wakil Ketua Umum I/II disimpan terpisah pada key `site_settings.leadership_private` yang hanya dibaca & diubah oleh `superadmin` melalui `/admin/profil`. **Jangan pernah** menaruh NIM mentah di `portal_meta`, `drizzle/seed.sql`, atau file publik di Git.
 - **Rotasi secret:** rotasi `CLOUDFLARE_API_TOKEN` jika pernah dibagikan atau terekspos di log/chat, lalu perbarui secret di GitHub Repository Secrets.
-- **Jangan pernah** membagikan `NIM_HASH_SECRET` atau `VAULT_ENCRYPTION_KEY` di repositori publik atau grup chat.
-- Pastikan minimal **2 orang berbeda angkatan** memegang akun `superadmin` dan akses akun Cloudflare + GitHub sebelum periode PKL dimulai.
+- **Jangan pernah** membagikan `NIM_HASH_SECRET`, `VAULT_ENCRYPTION_KEY`, `CRON_SECRET`, atau `BACKUP_ENCRYPTION_PASSPHRASE` di repositori publik atau grup chat.
 - Sebelum merotasi `NIM_HASH_SECRET`, ingat bahwa seluruh `nim_hash` pada `active_students` perlu diimpor ulang agar pencocokan tetap konsisten.

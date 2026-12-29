@@ -87,3 +87,19 @@ test.describe('Portal Parlemen Chronicles smoke tests', () => {
     await expect(page.getByText('Tautan ini tidak ada di portal.')).toBeVisible();
     await expect(page.locator('form[action="/regulasi"]')).toBeVisible();
   });
+
+  test('Health endpoint and HTTP security headers are active', async ({ page }) => {
+    const health = await page.request.get('/api/health');
+    expect(health.status()).toBe(200);
+    const json = (await health.json()) as { ok?: boolean; db?: string };
+    expect(json.ok).toBe(true);
+    expect(['up', 'unbound']).toContain(json.db);
+
+    const loginRes = await page.request.get('/admin/login');
+    expect(loginRes.status()).toBe(200);
+    const headers = loginRes.headers();
+    expect(headers['x-content-type-options']).toBe('nosniff');
+    expect(headers['x-frame-options']).toBe('DENY');
+    expect(headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
+    expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
+  });
