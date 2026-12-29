@@ -12,12 +12,14 @@ import {
 } from '@/lib/notify';
 import { allocateTicketCode } from '@/lib/queries/tickets';
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
+import { isTurnstileEnforced, verifyTurnstileToken } from '@/lib/turnstile';
 import { aspirationCreateSchema } from '@/lib/validation';
 import { validateAttachmentForD1 } from '@/lib/validation-url';
 
 export async function POST(request: Request) {
   const ip = getClientIp(request.headers);
-  const limit = await checkRateLimit('aspirations', ip, 5, 3600);
+  const ipCap = isTurnstileEnforced() ? 30 : 5;
+  const limit = await checkRateLimit('aspirations', ip, ipCap, 3600);
   if (!limit.allowed) {
     return NextResponse.json(
       {
@@ -33,6 +35,12 @@ export async function POST(request: Request) {
     formData = await request.formData();
   } catch {
     return NextResponse.json({ error: 'Format pengiriman tidak valid.' }, { status: 400 });
+  }
+
+  const turnstileToken = String(formData.get('turnstileToken') ?? '');
+  const tsCheck = await verifyTurnstileToken(turnstileToken, ip);
+  if (!tsCheck.ok) {
+    return NextResponse.json({ error: tsCheck.error ?? 'Verifikasi keamanan gagal.' }, { status: 400 });
   }
 
   const rawPayload = {
@@ -66,6 +74,16 @@ export async function POST(request: Request) {
         error: nimCheck.error ?? 'NIM tidak ditemukan. Periksa 9 digit NIM di kartu mahasiswamu.',
       },
       { status: 400 },
+    );
+  }
+
+  const nimLimit = await checkRateLimit('aspirations_nim', nimCheck.nimHash, 3, 3600);
+  if (!nimLimit.allowed) {
+    return NextResponse.json(
+      {
+        error: 'Batas pengiriman aspirasi untuk NIM ini tercapai untuk jam ini. Coba lagi nanti.',
+      },
+      { status: 429 },
     );
   }
 

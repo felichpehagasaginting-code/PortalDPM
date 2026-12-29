@@ -39,3 +39,35 @@ export async function compressImageForUpload(
   const cleanName = file.name.replace(/\.[^.]+$/, '') || 'lampiran';
   return new File([blob], `${cleanName}.webp`, { type: 'image/webp' });
 }
+
+const PROGRESSIVE_PASSES: ReadonlyArray<{ maxEdge: number; quality: number }> = [
+  { maxEdge: 1600, quality: 0.78 },
+  { maxEdge: 1280, quality: 0.65 },
+  { maxEdge: 960, quality: 0.52 },
+  { maxEdge: 720, quality: 0.42 },
+];
+
+/**
+ * Progressively compresses an image until it fits safely under Cloudflare D1's
+ * 1.5 MB attachment limit, keeping the smallest candidate produced.
+ */
+export async function compressImageToMaxBytes(
+  file: File,
+  maxBytes = 1_450_000,
+): Promise<File> {
+  if (!file.type.startsWith('image/')) {
+    return file;
+  }
+
+  let best = file;
+  for (const pass of PROGRESSIVE_PASSES) {
+    const candidate = await compressImageForUpload(file, pass.maxEdge, pass.quality);
+    if (candidate.size < best.size) {
+      best = candidate;
+    }
+    if (best.size <= maxBytes) {
+      return best;
+    }
+  }
+  return best;
+}

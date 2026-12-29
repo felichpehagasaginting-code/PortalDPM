@@ -8,9 +8,16 @@ import type { AspirationRecord } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
 
-export default async function AdminAspirasiPage() {
-  const session = await requireAdmin({ scope: 'aspirasi' });
-  const db = await getDb();
+export default async function AdminAspirasiPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ filter?: string }>;
+}) {
+  const [session, { filter }, db] = await Promise.all([
+    requireAdmin({ scope: 'aspirasi' }),
+    searchParams,
+    getDb(),
+  ]);
 
   let items: Array<AspirationRecord & { signedAttachmentUrl: string | null }> = [];
 
@@ -35,7 +42,10 @@ export default async function AdminAspirasiPage() {
       <AdminNav profile={session.profile} email={session.email} />
       <main id="isi" tabIndex={-1} className="wrap py-12">
         <h1 className="mb-8 text-[clamp(2rem,4vw,3rem)]">Kelola Tiket Aspirasi</h1>
-        <AdminAspirasiClient initialItems={items} />
+        <AdminAspirasiClient
+          initialItems={items}
+          initialFilter={filter === 'urgent' ? 'urgent' : 'all'}
+        />
       </main>
     </div>
   );

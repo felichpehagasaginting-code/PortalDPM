@@ -4,11 +4,13 @@ import { getDb, schema } from '@/db';
 import { writeAuditLog } from '@/lib/audit';
 import { validateActiveStudentNim } from '@/lib/nim-validator';
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
+import { isTurnstileEnforced, verifyTurnstileToken } from '@/lib/turnstile';
 import { consultationCreateSchema, isConsultationOpen } from '@/lib/validation';
 
 export async function POST(request: Request) {
   const ip = getClientIp(request.headers);
-  const limit = await checkRateLimit('consultations', ip, 6, 3600);
+  const ipCap = isTurnstileEnforced() ? 30 : 6;
+  const limit = await checkRateLimit('consultations', ip, ipCap, 3600);
   if (!limit.allowed) {
     return NextResponse.json(
       {
@@ -24,6 +26,15 @@ export async function POST(request: Request) {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: 'Format data tidak valid.' }, { status: 400 });
+  }
+
+  const turnstileToken =
+    typeof body === 'object' && body !== null && 'turnstileToken' in body
+      ? String((body as { turnstileToken?: unknown }).turnstileToken ?? '')
+      : '';
+  const tsCheck = await verifyTurnstileToken(turnstileToken, ip);
+  if (!tsCheck.ok) {
+    return NextResponse.json({ error: tsCheck.error ?? 'Verifikasi keamanan gagal.' }, { status: 400 });
   }
 
   const parsed = consultationCreateSchema.safeParse(body);
@@ -65,6 +76,14 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { error: nimCheck.error ?? 'NIM tidak ditemukan. Periksa 9 digit NIM di kartu mahasiswamu.' },
       { status: 400 },
+    );
+  }
+
+  const nimLimit = await checkRateLimit('consultations_nim', nimCheck.nimHash, 6, 3600);
+  if (!nimLimit.allowed) {
+    return NextResponse.json(
+      { error: 'Batas pengiriman masukan pasal untuk NIM ini tercapai. Coba lagi nanti.' },
+      { status: 429 },
     );
   }
 

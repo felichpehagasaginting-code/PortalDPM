@@ -1,7 +1,10 @@
 'use client';
 
 import { useState } from 'react';
+import { DocumentUrlField } from '@/components/admin/DocumentUrlField';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useToast } from '@/components/ui/Toast';
+import { adminFetch } from '@/lib/admin-fetch';
 import { REGULATION_LEVEL_LABELS } from '@/lib/constants';
 import type { MinuteRecord, Regulation, RegulationStatus } from '@/types/database';
 
@@ -44,6 +47,12 @@ export function AdminRegulasiClient({
   const [meetingDate, setMeetingDate] = useState('');
   const [minPdfUrl, setMinPdfUrl] = useState('');
   const [savingMin, setSavingMin] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{
+    id: string;
+    kind: 'regulation' | 'minute';
+    title: string;
+  } | null>(null);
 
   async function handleCreateRegulation(e: React.FormEvent) {
     e.preventDefault();
@@ -64,13 +73,15 @@ export function AdminRegulasiClient({
       if (supersedesId) fd.set('supersedesId', supersedesId);
       fd.set('pdfUrl', regPdfUrl.trim());
 
-      const res = await fetch('/api/admin/regulations', { method: 'POST', body: fd });
-      const data = (await res.json()) as { item?: Regulation; error?: string };
-      if (!res.ok || !data.item) {
-        showToast(data.error ?? 'Gagal menyimpan regulasi');
+      const res = await adminFetch<{ item?: Regulation; error?: string }>('/api/admin/regulations', {
+        method: 'POST',
+        body: fd,
+      });
+      if (!res.ok || !res.data?.item) {
+        showToast(res.error ?? 'Gagal menyimpan regulasi');
         return;
       }
-      setRegulations((prev) => [data.item!, ...prev]);
+      setRegulations((prev) => [res.data!.item!, ...prev]);
       setDocNumber('');
       setTitle('');
       setSummary('');
@@ -83,18 +94,22 @@ export function AdminRegulasiClient({
   }
 
   async function handleStatusChange(id: string, nextStatus: RegulationStatus) {
-    const res = await fetch('/api/admin/regulations', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, status: nextStatus }),
-    });
-    const data = (await res.json()) as { item?: Regulation; error?: string };
-    if (!res.ok || !data.item) {
-      showToast(data.error ?? 'Gagal mengubah status');
-      return;
+    setBusyId(id);
+    try {
+      const res = await adminFetch<{ item?: Regulation; error?: string }>('/api/admin/regulations', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, status: nextStatus }),
+      });
+      if (!res.ok || !res.data?.item) {
+        showToast(res.error ?? 'Gagal mengubah status');
+        return;
+      }
+      setRegulations((prev) => prev.map((r) => (r.id === id ? res.data!.item! : r)));
+      showToast('Status regulasi diperbarui');
+    } finally {
+      setBusyId(null);
     }
-    setRegulations((prev) => prev.map((r) => (r.id === id ? data.item! : r)));
-    showToast('Status regulasi diperbarui');
   }
 
   function startEditRegulation(r: Regulation) {
@@ -112,44 +127,57 @@ export function AdminRegulasiClient({
   async function saveEditRegulation(e: React.FormEvent) {
     e.preventDefault();
     if (!editingRegId || !editReg) return;
-    const res = await fetch('/api/admin/regulations', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        id: editingRegId,
-        level: editReg.level,
-        docNumber: editReg.docNumber,
-        title: editReg.title,
-        summary: editReg.summary,
-        enactedAt: editReg.enactedAt,
-        supersedesRegulationId: editReg.supersedesRegulationId || null,
-      }),
-    });
-    const data = (await res.json()) as { item?: Regulation; error?: string };
-    if (!res.ok || !data.item) {
-      showToast(data.error ?? 'Gagal memperbarui regulasi');
-      return;
+    setBusyId(editingRegId);
+    try {
+      const res = await adminFetch<{ item?: Regulation; error?: string }>('/api/admin/regulations', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: editingRegId,
+          level: editReg.level,
+          docNumber: editReg.docNumber,
+          title: editReg.title,
+          summary: editReg.summary,
+          enactedAt: editReg.enactedAt,
+          supersedesRegulationId: editReg.supersedesRegulationId || null,
+        }),
+      });
+      if (!res.ok || !res.data?.item) {
+        showToast(res.error ?? 'Gagal memperbarui regulasi');
+        return;
+      }
+      setRegulations((prev) => prev.map((r) => (r.id === editingRegId ? res.data!.item! : r)));
+      setEditingRegId(null);
+      setEditReg(null);
+      showToast('Data regulasi diperbarui');
+    } finally {
+      setBusyId(null);
     }
-    setRegulations((prev) => prev.map((r) => (r.id === editingRegId ? data.item! : r)));
-    setEditingRegId(null);
-    setEditReg(null);
-    showToast('Data regulasi diperbarui');
   }
 
-  async function handleDelete(id: string, kind: 'regulation' | 'minute') {
-    const res = await fetch(`/api/admin/regulations?id=${encodeURIComponent(id)}&kind=${kind}`, {
-      method: 'DELETE',
-    });
-    if (!res.ok) {
-      showToast('Gagal menghapus dokumen');
-      return;
+  async function confirmDelete() {
+    if (!pendingDelete) return;
+    const { id, kind } = pendingDelete;
+    setBusyId(id);
+    try {
+      const res = await adminFetch<{ ok?: boolean; error?: string }>(
+        `/api/admin/regulations?id=${encodeURIComponent(id)}&kind=${kind}`,
+        { method: 'DELETE' },
+      );
+      if (!res.ok) {
+        showToast(res.error ?? 'Gagal menghapus dokumen');
+        return;
+      }
+      if (kind === 'regulation') {
+        setRegulations((prev) => prev.filter((r) => r.id !== id));
+      } else {
+        setMinutes((prev) => prev.filter((m) => m.id !== id));
+      }
+      showToast('Dokumen dihapus');
+    } finally {
+      setBusyId(null);
+      setPendingDelete(null);
     }
-    if (kind === 'regulation') {
-      setRegulations((prev) => prev.filter((r) => r.id !== id));
-    } else {
-      setMinutes((prev) => prev.filter((m) => m.id !== id));
-    }
-    showToast('Dokumen dihapus');
   }
 
   async function handleCreateMinute(e: React.FormEvent) {
@@ -167,13 +195,15 @@ export function AdminRegulasiClient({
       fd.set('meetingDate', meetingDate);
       fd.set('pdfUrl', minPdfUrl.trim());
 
-      const res = await fetch('/api/admin/regulations', { method: 'POST', body: fd });
-      const data = (await res.json()) as { item?: MinuteRecord; error?: string };
-      if (!res.ok || !data.item) {
-        showToast(data.error ?? 'Gagal menyimpan risalah');
+      const res = await adminFetch<{ item?: MinuteRecord; error?: string }>(
+        '/api/admin/regulations',
+        { method: 'POST', body: fd },
+      );
+      if (!res.ok || !res.data?.item) {
+        showToast(res.error ?? 'Gagal menyimpan risalah');
         return;
       }
-      setMinutes((prev) => [data.item!, ...prev]);
+      setMinutes((prev) => [res.data!.item!, ...prev]);
       setMinTitle('');
       setMeetingDate('');
       setMinPdfUrl('');
@@ -185,6 +215,14 @@ export function AdminRegulasiClient({
 
   return (
     <div className="space-y-14">
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        title={pendingDelete?.kind === 'regulation' ? 'Hapus regulasi JDIH?' : 'Hapus risalah sidang?'}
+        description={`Dokumen "${pendingDelete?.title ?? ''}" akan dihapus permanen dari repositori publik dan dicatat di audit log.`}
+        busy={Boolean(pendingDelete && busyId === pendingDelete.id)}
+        onConfirm={confirmDelete}
+        onCancel={() => setPendingDelete(null)}
+      />
       {/* Tambah Regulasi */}
       <section className="grid gap-8 lg:grid-cols-12">
         <form onSubmit={handleCreateRegulation} className="card-flat space-y-4 p-6 lg:col-span-5">
@@ -279,23 +317,13 @@ export function AdminRegulasiClient({
             </div>
           </div>
 
-          <div>
-            <label htmlFor="reg-pdf-url" className="mb-1.5 block text-[0.9rem] font-medium">
-              Tautan PDF regulasi (https://)
-            </label>
-            <input
-              id="reg-pdf-url"
-              type="url"
-              required
-              placeholder="https://drive.google.com/..."
-              className="field-input"
-              value={regPdfUrl}
-              onChange={(e) => setRegPdfUrl(e.target.value)}
-            />
-            <p className="mt-1 text-[0.8rem] text-[var(--redam)]">
-              Unggah PDF ke Google Drive resmi DPM, atur akses baca publik, lalu tempel tautannya.
-            </p>
-          </div>
+          <DocumentUrlField
+            id="reg-pdf-url"
+            label="Tautan PDF regulasi (https://)"
+            required
+            value={regPdfUrl}
+            onChange={setRegPdfUrl}
+          />
 
           <div>
             <label htmlFor="reg-sup" className="mb-1.5 block text-[0.9rem] font-medium">
@@ -339,6 +367,7 @@ export function AdminRegulasiClient({
                     <div className="flex flex-wrap items-center gap-2">
                       <select
                         aria-label={`Ubah status ${r.title}`}
+                        disabled={busyId === r.id}
                         className="field-select h-[44px] w-auto text-[0.88rem]"
                         value={r.status}
                         onChange={(e) => handleStatusChange(r.id, e.target.value as RegulationStatus)}
@@ -349,6 +378,7 @@ export function AdminRegulasiClient({
                       </select>
                       <button
                         type="button"
+                        disabled={busyId === r.id}
                         className="btn btn-s"
                         onClick={() =>
                           editingRegId === r.id ? setEditingRegId(null) : startEditRegulation(r)
@@ -358,8 +388,11 @@ export function AdminRegulasiClient({
                       </button>
                       <button
                         type="button"
+                        disabled={busyId === r.id}
                         className="btn btn-s"
-                        onClick={() => handleDelete(r.id, 'regulation')}
+                        onClick={() =>
+                          setPendingDelete({ id: r.id, kind: 'regulation', title: r.title })
+                        }
                       >
                         Hapus
                       </button>
@@ -501,23 +534,14 @@ export function AdminRegulasiClient({
             />
           </div>
 
-          <div>
-            <label htmlFor="min-pdf-url" className="mb-1.5 block text-[0.9rem] font-medium">
-              Tautan PDF risalah (https://)
-            </label>
-            <input
-              id="min-pdf-url"
-              type="url"
-              required
-              placeholder="https://drive.google.com/..."
-              className="field-input"
-              value={minPdfUrl}
-              onChange={(e) => setMinPdfUrl(e.target.value)}
-            />
-            <p className="mt-1 text-[0.8rem] text-[var(--redam)]">
-              Gunakan tautan Google Drive resmi DPM dengan akses baca publik.
-            </p>
-          </div>
+          <DocumentUrlField
+            id="min-pdf-url"
+            label="Tautan PDF risalah (https://)"
+            required
+            value={minPdfUrl}
+            onChange={setMinPdfUrl}
+            helperText="Gunakan tautan Google Drive resmi DPM dengan akses baca publik."
+          />
 
           <button type="submit" disabled={savingMin} className="btn btn-p w-full">
             {savingMin ? 'Menyimpan...' : 'Simpan risalah'}
@@ -540,8 +564,9 @@ export function AdminRegulasiClient({
                   </div>
                   <button
                     type="button"
+                    disabled={busyId === m.id}
                     className="btn btn-s"
-                    onClick={() => handleDelete(m.id, 'minute')}
+                    onClick={() => setPendingDelete({ id: m.id, kind: 'minute', title: m.title })}
                   >
                     Hapus
                   </button>

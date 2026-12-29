@@ -1,7 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useToast } from '@/components/ui/Toast';
+import { adminFetch } from '@/lib/admin-fetch';
 import type { EventCategory, EventItem, SelegtifStatus } from '@/types/database';
 
 interface SelegtifParticipantRow {
@@ -33,12 +35,14 @@ export function AdminAgendaClient({
   const [practicumFriendly, setPracticumFriendly] = useState(true);
   const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [pendingDeleteEvent, setPendingDeleteEvent] = useState<EventItem | null>(null);
 
   async function handleCreateEvent(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
     try {
-      const res = await fetch('/api/admin/agenda', {
+      const res = await adminFetch<{ item?: EventItem; error?: string }>('/api/admin/agenda', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -51,12 +55,13 @@ export function AdminAgendaClient({
           description,
         }),
       });
-      const data = (await res.json()) as { item?: EventItem; error?: string };
-      if (!res.ok || !data.item) {
-        showToast(data.error ?? 'Gagal menambah agenda');
+      if (!res.ok || !res.data?.item) {
+        showToast(res.error ?? 'Gagal menambah agenda');
         return;
       }
-      setEvents((prev) => [...prev, data.item!].sort((a, b) => a.event_date.localeCompare(b.event_date)));
+      setEvents((prev) =>
+        [...prev, res.data!.item!].sort((a, b) => a.event_date.localeCompare(b.event_date)),
+      );
       setTitle('');
       setDescription('');
       showToast('Agenda ditambahkan');
@@ -65,32 +70,56 @@ export function AdminAgendaClient({
     }
   }
 
-  async function deleteEvent(id: string) {
-    const res = await fetch(`/api/admin/agenda?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
-    if (!res.ok) {
-      showToast('Gagal menghapus agenda');
-      return;
+  async function confirmDeleteEvent() {
+    if (!pendingDeleteEvent) return;
+    const id = pendingDeleteEvent.id;
+    setBusyId(id);
+    try {
+      const res = await adminFetch<{ ok?: boolean; error?: string }>(
+        `/api/admin/agenda?id=${encodeURIComponent(id)}`,
+        { method: 'DELETE' },
+      );
+      if (!res.ok) {
+        showToast(res.error ?? 'Gagal menghapus agenda');
+        return;
+      }
+      setEvents((prev) => prev.filter((ev) => ev.id !== id));
+      showToast('Agenda dihapus');
+    } finally {
+      setBusyId(null);
+      setPendingDeleteEvent(null);
     }
-    setEvents((prev) => prev.filter((ev) => ev.id !== id));
-    showToast('Agenda dihapus');
   }
 
   async function updateParticipantStatus(id: string, status: SelegtifStatus) {
-    const res = await fetch('/api/admin/agenda', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, status }),
-    });
-    if (!res.ok) {
-      showToast('Gagal mengubah status peserta');
-      return;
+    setBusyId(id);
+    try {
+      const res = await adminFetch<{ ok?: boolean; error?: string }>('/api/admin/agenda', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, status }),
+      });
+      if (!res.ok) {
+        showToast(res.error ?? 'Gagal mengubah status peserta');
+        return;
+      }
+      setParticipants((prev) => prev.map((p) => (p.id === id ? { ...p, status } : p)));
+      showToast('Status peserta SELEGTIF diperbarui');
+    } finally {
+      setBusyId(null);
     }
-    setParticipants((prev) => prev.map((p) => (p.id === id ? { ...p, status } : p)));
-    showToast('Status peserta SELEGTIF diperbarui');
   }
 
   return (
     <div className="space-y-14">
+      <ConfirmDialog
+        open={Boolean(pendingDeleteEvent)}
+        title="Hapus agenda ini?"
+        description={`Agenda "${pendingDeleteEvent?.title ?? ''}" akan dihapus permanen dari jadwal publik.`}
+        busy={Boolean(pendingDeleteEvent && busyId === pendingDeleteEvent.id)}
+        onConfirm={confirmDeleteEvent}
+        onCancel={() => setPendingDeleteEvent(null)}
+      />
       <section className="grid gap-8 lg:grid-cols-12">
         <form onSubmit={handleCreateEvent} className="card-flat space-y-4 p-6 lg:col-span-5">
           <h2 className="disp text-[1.4rem]">Tambah agenda baru</h2>
@@ -187,8 +216,9 @@ export function AdminAgendaClient({
               </div>
               <button
                 type="button"
+                disabled={busyId === ev.id}
                 className="btn btn-s"
-                onClick={() => deleteEvent(ev.id)}
+                onClick={() => setPendingDeleteEvent(ev)}
               >
                 Hapus
               </button>
@@ -217,6 +247,7 @@ export function AdminAgendaClient({
                 </div>
                 <select
                   aria-label={`Status kelulusan ${p.fullName}`}
+                  disabled={busyId === p.id}
                   className="field-select w-auto"
                   value={p.status}
                   onChange={(e) => updateParticipantStatus(p.id, e.target.value as SelegtifStatus)}

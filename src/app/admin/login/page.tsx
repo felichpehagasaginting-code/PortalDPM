@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { TurnstileWidget } from '@/components/ui/TurnstileWidget';
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -10,6 +11,8 @@ export default function AdminLoginPage() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileReset, setTurnstileReset] = useState(0);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -20,10 +23,15 @@ export default function AdminLoginPage() {
       const res = await fetch('/api/admin/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim(), password }),
+        body: JSON.stringify({
+          email: email.trim(),
+          password,
+          turnstileToken: turnstileToken || undefined,
+        }),
       });
 
       if (!res.ok) {
+        setTurnstileReset((n) => n + 1);
         const body = (await res.json().catch(() => ({}))) as { error?: string };
         setError(body.error ?? 'Email atau kata sandi salah. Periksa akun pengurus kamu.');
         return;
@@ -82,6 +90,8 @@ export default function AdminLoginPage() {
               onChange={(e) => setPassword(e.target.value)}
             />
           </div>
+
+          <TurnstileWidget onToken={setTurnstileToken} resetSignal={turnstileReset} />
 
           {error && (
             <p role="alert" className="text-[0.9rem] font-medium text-[var(--gagal)]">

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { TurnstileWidget } from '@/components/ui/TurnstileWidget';
 import { useToast } from '@/components/ui/Toast';
 import { PRODI_LIST } from '@/lib/constants';
 
@@ -15,6 +16,8 @@ export function SelegtifForm({ initialRegistered }: { initialRegistered: number 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileReset, setTurnstileReset] = useState(0);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -24,10 +27,18 @@ export function SelegtifForm({ initialRegistered }: { initialRegistered: number 
       const res = await fetch('/api/selegtif', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nim, fullName, prodi, angkatan, motivation }),
+        body: JSON.stringify({
+          nim,
+          fullName,
+          prodi,
+          angkatan,
+          motivation,
+          turnstileToken: turnstileToken || undefined,
+        }),
       });
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
+        setTurnstileReset((n) => n + 1);
         setError(data.error ?? 'Gagal mendaftar SELEGTIF CWE.');
         return;
       }
@@ -36,6 +47,7 @@ export function SelegtifForm({ initialRegistered }: { initialRegistered: number 
       setNim('');
       setFullName('');
       setMotivation('');
+      setTurnstileReset((n) => n + 1);
       showToast('Pendaftaran SELEGTIF CWE diterima');
     } catch {
       setError('Koneksi terputus saat mengirim pendaftaran.');
@@ -169,6 +181,8 @@ export function SelegtifForm({ initialRegistered }: { initialRegistered: number 
               {motivation.trim().length} / 1500 karakter · minimal 20
             </p>
           </div>
+
+          <TurnstileWidget onToken={setTurnstileToken} resetSignal={turnstileReset} />
 
           {error && (
             <p role="alert" className="text-[0.9rem] font-medium text-[var(--gagal)]">

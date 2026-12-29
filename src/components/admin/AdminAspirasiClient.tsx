@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { useToast } from '@/components/ui/Toast';
+import { adminFetch } from '@/lib/admin-fetch';
 import { ASPIRATION_CATEGORIES } from '@/lib/constants';
 import type { AspirationCategory, AspirationRecord, AspirationStatus } from '@/types/database';
 
@@ -37,12 +38,21 @@ function getSlaBadge(item: AspirationRecord): { label: string; colorClass: strin
   };
 }
 
-export function AdminAspirasiClient({ initialItems }: { initialItems: AdminAspirationView[] }) {
+export function AdminAspirasiClient({
+  initialItems,
+  initialFilter = 'all',
+}: {
+  initialItems: AdminAspirationView[];
+  initialFilter?: AspirationStatus | 'all' | 'urgent';
+}) {
   const { showToast } = useToast();
   const [items, setItems] = useState(initialItems);
-  const [statusFilter, setStatusFilter] = useState<AspirationStatus | 'all' | 'urgent'>('all');
+  const [statusFilter, setStatusFilter] = useState<AspirationStatus | 'all' | 'urgent'>(
+    initialFilter,
+  );
   const [categoryFilter, setCategoryFilter] = useState<AspirationCategory | 'all'>('all');
   const [searchCode, setSearchCode] = useState('');
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [revealReasons, setRevealReasons] = useState<Record<string, string>>({});
@@ -67,49 +77,60 @@ export function AdminAspirasiClient({ initialItems }: { initialItems: AdminAspir
   }, [items, statusFilter, categoryFilter, searchCode]);
 
   async function saveUpdate(id: string, status?: AspirationStatus) {
-    const res = await fetch('/api/admin/aspirations', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        id,
-        status,
-        resolutionNote: notes[id],
-      }),
-    });
-    const data = (await res.json()) as { item?: AspirationRecord; error?: string };
-    if (!res.ok || !data.item) {
-      showToast(data.error ?? 'Gagal memperbarui tiket');
-      return;
+    setBusyId(id);
+    try {
+      const res = await adminFetch<{ item?: AspirationRecord; error?: string }>(
+        '/api/admin/aspirations',
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id,
+            status,
+            resolutionNote: notes[id],
+          }),
+        },
+      );
+      if (!res.ok || !res.data?.item) {
+        showToast(res.error ?? 'Gagal memperbarui tiket');
+        return;
+      }
+      setItems((prev) =>
+        prev.map((it) =>
+          it.id === id ? { ...res.data!.item!, signedAttachmentUrl: it.signedAttachmentUrl } : it,
+        ),
+      );
+      showToast(status ? 'Status tiket diperbarui' : 'Catatan tindak lanjut disimpan');
+    } finally {
+      setBusyId(null);
     }
-    setItems((prev) =>
-      prev.map((it) =>
-        it.id === id ? { ...data.item!, signedAttachmentUrl: it.signedAttachmentUrl } : it,
-      ),
-    );
-    showToast(status ? 'Status tiket diperbarui' : 'Catatan tindak lanjut disimpan');
   }
 
   async function revealIdentity(aspirationId: string) {
     const reason = revealReasons[aspirationId] ?? '';
-    const res = await fetch('/api/admin/aspirations', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ aspirationId, reason }),
-    });
-    const data = (await res.json()) as {
-      nim?: string;
-      contact?: string | null;
-      error?: string;
-    };
-    if (!res.ok || !data.nim) {
-      showToast(data.error ?? 'Gagal membuka brankas identitas');
-      return;
+    setBusyId(`vault:${aspirationId}`);
+    try {
+      const res = await adminFetch<{
+        nim?: string;
+        contact?: string | null;
+        error?: string;
+      }>('/api/admin/aspirations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ aspirationId, reason }),
+      });
+      if (!res.ok || !res.data?.nim) {
+        showToast(res.error ?? 'Gagal membuka brankas identitas');
+        return;
+      }
+      setRevealedIdentities((prev) => ({
+        ...prev,
+        [aspirationId]: { nim: res.data!.nim!, contact: res.data!.contact ?? null },
+      }));
+      showToast('Akses identitas dicatat ke audit log');
+    } finally {
+      setBusyId(null);
     }
-    setRevealedIdentities((prev) => ({
-      ...prev,
-      [aspirationId]: { nim: data.nim!, contact: data.contact ?? null },
-    }));
-    showToast('Akses identitas dicatat ke audit log');
   }
 
   return (
@@ -220,15 +241,17 @@ export function AdminAspirasiClient({ initialItems }: { initialItems: AdminAspir
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
+                      disabled={busyId === item.id}
                       className="btn btn-p"
                       onClick={() => saveUpdate(item.id)}
                     >
-                      Simpan catatan
+                      {busyId === item.id ? 'Menyimpan...' : 'Simpan catatan'}
                     </button>
                     {(['diterima', 'diverifikasi', 'diproses', 'selesai'] as const).map((st) => (
                       <button
                         key={st}
                         type="button"
+                        disabled={busyId === item.id}
                         className={`chip ${item.status === st ? 'active' : ''}`}
                         onClick={() => saveUpdate(item.id, st)}
                       >
@@ -267,10 +290,11 @@ export function AdminAspirasiClient({ initialItems }: { initialItems: AdminAspir
                       />
                       <button
                         type="button"
+                        disabled={busyId === `vault:${item.id}`}
                         className="btn btn-s"
                         onClick={() => revealIdentity(item.id)}
                       >
-                        Lihat identitas pelapor
+                        {busyId === `vault:${item.id}` ? 'Membuka...' : 'Lihat identitas pelapor'}
                       </button>
                     </div>
                   )}

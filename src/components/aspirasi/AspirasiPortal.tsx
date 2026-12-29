@@ -3,9 +3,11 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { InfoNote } from '@/components/ui/InfoNote';
+import { TurnstileWidget } from '@/components/ui/TurnstileWidget';
 import { useToast } from '@/components/ui/Toast';
-import { compressImageForUpload } from '@/lib/image-compress';
+import { compressImageToMaxBytes } from '@/lib/image-compress';
 import { ASPIRATION_CATEGORIES } from '@/lib/constants';
+import { MAX_D1_IMAGE_BYTES } from '@/lib/validation-url';
 import type { AspirationCategory, AspirationTrackingResult } from '@/types/database';
 
 const DRAFT_KEY = 'parlemen-chronicles-aspirasi-draft-v1';
@@ -157,6 +159,8 @@ export function AspirasiPortal({
   const [ticketResult, setTicketResult] = useState<AspirationTrackingResult | null>(
     initialTicketResult,
   );
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileReset, setTurnstileReset] = useState(0);
 
   const [draftHydrated, setDraftHydrated] = useState(false);
 
@@ -307,11 +311,29 @@ export function AspirasiPortal({
     }
 
     try {
-      const compressed = await compressImageForUpload(file);
+      const compressed = await compressImageToMaxBytes(file, 1_450_000);
+      if (compressed.size > MAX_D1_IMAGE_BYTES) {
+        setAttachment(null);
+        setAttachmentNote('');
+        setFormError(
+          'Foto tetap melebihi 1,5 MB setelah kompresi. Potong gambar atau pilih foto lain yang lebih ringan.',
+        );
+        e.target.value = '';
+        return;
+      }
       setAttachment(compressed);
       const kb = Math.max(1, Math.round(compressed.size / 1024));
       setAttachmentNote(`Siap dikirim (${kb} KB setelah kompresi di perangkat).`);
     } catch {
+      if (file.size > MAX_D1_IMAGE_BYTES) {
+        setAttachment(null);
+        setAttachmentNote('');
+        setFormError(
+          'Kompresi di browser tidak tersedia dan ukuran foto melebihi 1,5 MB. Pilih foto ≤ 1,5 MB.',
+        );
+        e.target.value = '';
+        return;
+      }
       setAttachment(file);
       setAttachmentNote(`Siap dikirim (${Math.round(file.size / 1024)} KB).`);
     }
@@ -363,6 +385,9 @@ export function AspirasiPortal({
       if (attachment) {
         fd.set('attachment', attachment);
       }
+      if (turnstileToken) {
+        fd.set('turnstileToken', turnstileToken);
+      }
 
       const res = await fetch('/api/aspirations', {
         method: 'POST',
@@ -376,6 +401,7 @@ export function AspirasiPortal({
       };
 
       if (!res.ok || !payload.ticketCode) {
+        setTurnstileReset((n) => n + 1);
         setFormError(payload.error ?? 'Gagal mengirim aspirasi.');
         return;
       }
@@ -397,6 +423,7 @@ export function AspirasiPortal({
       setContact('');
       setAttachment(null);
       setAttachmentNote('');
+      setTurnstileReset((n) => n + 1);
       showToast('Aspirasi terkirim');
     } catch {
       setFormError(
@@ -656,7 +683,7 @@ export function AspirasiPortal({
 
             <div>
               <label htmlFor="asp-photo" className="mb-2 block text-[0.95rem] font-medium">
-                Lampiran foto pendukung (opsional, maksimal 5 MB)
+                Lampiran foto pendukung (opsional, maks 5 MB — otomatis dikompres ≤ 1,5 MB)
               </label>
               <input
                 id="asp-photo"
@@ -687,6 +714,8 @@ export function AspirasiPortal({
                 </span>
               </label>
             </div>
+
+            <TurnstileWidget onToken={setTurnstileToken} resetSignal={turnstileReset} />
 
             <div>
               <label htmlFor="asp-contact" className="mb-2 block text-[0.95rem] font-medium">

@@ -1,7 +1,10 @@
 'use client';
 
 import { useState } from 'react';
+import { DocumentUrlField } from '@/components/admin/DocumentUrlField';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useToast } from '@/components/ui/Toast';
+import { adminFetch } from '@/lib/admin-fetch';
 import type {
   FinancialReport,
   FinancialReportKind,
@@ -65,6 +68,12 @@ export function AdminProfilClient({
   const [repPeriod, setRepPeriod] = useState('');
   const [repPdfUrl, setRepPdfUrl] = useState('');
   const [savingReport, setSavingReport] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{
+    id: string;
+    kind: 'kpi' | 'report';
+    title: string;
+  } | null>(null);
 
   async function handleCreateReport(e: React.FormEvent) {
     e.preventDefault();
@@ -79,13 +88,15 @@ export function AdminProfilClient({
       fd.set('title', repTitle);
       fd.set('periodLabel', repPeriod);
       fd.set('pdfUrl', repPdfUrl.trim());
-      const res = await fetch('/api/admin/reports', { method: 'POST', body: fd });
-      const data = (await res.json()) as { item?: FinancialReport; error?: string };
-      if (!res.ok || !data.item) {
-        showToast(data.error ?? 'Gagal menyimpan laporan');
+      const res = await adminFetch<{ item?: FinancialReport; error?: string }>(
+        '/api/admin/reports',
+        { method: 'POST', body: fd },
+      );
+      if (!res.ok || !res.data?.item) {
+        showToast(res.error ?? 'Gagal menyimpan laporan');
         return;
       }
-      setReports((prev) => [data.item!, ...prev]);
+      setReports((prev) => [res.data!.item!, ...prev]);
       setRepTitle('');
       setRepPeriod('');
       setRepPdfUrl('');
@@ -95,16 +106,33 @@ export function AdminProfilClient({
     }
   }
 
-  async function handleDeleteReport(id: string) {
-    const res = await fetch(`/api/admin/reports?id=${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    });
-    if (!res.ok) {
-      showToast('Gagal menghapus laporan');
-      return;
+  async function confirmDeleteItem() {
+    if (!pendingDelete) return;
+    const { id, kind } = pendingDelete;
+    setBusyId(id);
+    try {
+      const endpoint =
+        kind === 'report'
+          ? `/api/admin/reports?id=${encodeURIComponent(id)}`
+          : `/api/admin/kpi?id=${encodeURIComponent(id)}`;
+      const res = await adminFetch<{ ok?: boolean; error?: string }>(endpoint, {
+        method: 'DELETE',
+      });
+      if (!res.ok) {
+        showToast(res.error ?? (kind === 'report' ? 'Gagal menghapus laporan' : 'Gagal menghapus skor KPI'));
+        return;
+      }
+      if (kind === 'report') {
+        setReports((prev) => prev.filter((r) => r.id !== id));
+        showToast('Laporan dihapus');
+      } else {
+        setKpis((prev) => prev.filter((k) => k.id !== id));
+        showToast('Skor KPI dihapus');
+      }
+    } finally {
+      setBusyId(null);
+      setPendingDelete(null);
     }
-    setReports((prev) => prev.filter((r) => r.id !== id));
-    showToast('Laporan dihapus');
   }
 
   async function saveMeta(e: React.FormEvent) {
@@ -209,37 +237,39 @@ export function AdminProfilClient({
     }
   }
 
-  async function handleDeleteKpi(id: string) {
-    const res = await fetch(`/api/admin/kpi?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
-    if (!res.ok) {
-      showToast('Gagal menghapus skor KPI');
-      return;
-    }
-    setKpis((prev) => prev.filter((k) => k.id !== id));
-    showToast('Skor KPI dihapus');
-  }
-
   async function handleSaveEditKpi(e: React.FormEvent) {
     e.preventDefault();
     if (!editingKpiId || !editKpi) return;
-    const res = await fetch('/api/admin/kpi', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: editingKpiId, ...editKpi }),
-    });
-    const data = (await res.json()) as { item?: KpiScore; error?: string };
-    if (!res.ok || !data.item) {
-      showToast(data.error ?? 'Gagal memperbarui skor KPI');
-      return;
+    setBusyId(editingKpiId);
+    try {
+      const res = await adminFetch<{ item?: KpiScore; error?: string }>('/api/admin/kpi', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: editingKpiId, ...editKpi }),
+      });
+      if (!res.ok || !res.data?.item) {
+        showToast(res.error ?? 'Gagal memperbarui skor KPI');
+        return;
+      }
+      setKpis((prev) => prev.map((k) => (k.id === editingKpiId ? res.data!.item! : k)));
+      setEditingKpiId(null);
+      setEditKpi(null);
+      showToast('Skor KPI diperbarui');
+    } finally {
+      setBusyId(null);
     }
-    setKpis((prev) => prev.map((k) => (k.id === editingKpiId ? data.item! : k)));
-    setEditingKpiId(null);
-    setEditKpi(null);
-    showToast('Skor KPI diperbarui');
   }
 
   return (
     <div className="space-y-14">
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        title={pendingDelete?.kind === 'kpi' ? 'Hapus skor KPI?' : 'Hapus laporan audit/keuangan?'}
+        description={`Data "${pendingDelete?.title ?? ''}" akan dihapus permanen dari rapor publik dan dicatat di audit log.`}
+        busy={Boolean(pendingDelete && busyId === pendingDelete.id)}
+        onConfirm={confirmDeleteItem}
+        onCancel={() => setPendingDelete(null)}
+      />
       {isSuperadmin && (
         <div className="grid gap-8 lg:grid-cols-2">
           {/* Identitas Kepengurusan & Jadwal */}
@@ -439,20 +469,15 @@ export function AdminProfilClient({
               </p>
             )}
 
-            <div>
-              <label htmlFor="profil-photo-url" className="mb-1.5 block text-[0.9rem] font-medium">
-                Tautan foto (https://)
-              </label>
-              <input
-                id="profil-photo-url"
-                type="url"
-                required
-                placeholder="https://..."
-                className="field-input"
-                value={photoUrl}
-                onChange={(e) => setPhotoUrl(e.target.value)}
-              />
-            </div>
+            <DocumentUrlField
+              id="profil-photo-url"
+              label="Tautan foto (https://)"
+              required
+              placeholder="https://..."
+              value={photoUrl}
+              onChange={setPhotoUrl}
+              helperText="Gunakan tautan gambar langsung (https://) dengan akses baca publik."
+            />
 
             <div>
               <label htmlFor="profil-caption" className="mb-1.5 block text-[0.9rem] font-medium">
@@ -641,8 +666,15 @@ export function AdminProfilClient({
                       </button>
                       <button
                         type="button"
+                        disabled={busyId === k.id}
                         className="btn btn-s"
-                        onClick={() => handleDeleteKpi(k.id)}
+                        onClick={() =>
+                          setPendingDelete({
+                            id: k.id,
+                            kind: 'kpi',
+                            title: `${k.ormawa} — ${k.program}`,
+                          })
+                        }
                       >
                         Hapus
                       </button>
@@ -778,20 +810,13 @@ export function AdminProfilClient({
               onChange={(e) => setRepPeriod(e.target.value)}
             />
           </div>
-          <div>
-            <label htmlFor="rep-pdf-url" className="mb-1 block text-[0.88rem] font-medium">
-              Tautan PDF laporan (https://)
-            </label>
-            <input
-              id="rep-pdf-url"
-              type="url"
-              required
-              placeholder="https://drive.google.com/..."
-              className="field-input"
-              value={repPdfUrl}
-              onChange={(e) => setRepPdfUrl(e.target.value)}
-            />
-          </div>
+          <DocumentUrlField
+            id="rep-pdf-url"
+            label="Tautan PDF laporan (https://)"
+            required
+            value={repPdfUrl}
+            onChange={setRepPdfUrl}
+          />
           <button type="submit" disabled={savingReport} className="btn btn-p w-full">
             {savingReport ? 'Menyimpan...' : 'Simpan laporan'}
           </button>
@@ -814,8 +839,9 @@ export function AdminProfilClient({
                   </div>
                   <button
                     type="button"
+                    disabled={busyId === r.id}
                     className="btn btn-s"
-                    onClick={() => handleDeleteReport(r.id)}
+                    onClick={() => setPendingDelete({ id: r.id, kind: 'report', title: r.title })}
                   >
                     Hapus
                   </button>

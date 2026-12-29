@@ -1,7 +1,10 @@
 'use client';
 
 import { useState } from 'react';
+import { DocumentUrlField } from '@/components/admin/DocumentUrlField';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useToast } from '@/components/ui/Toast';
+import { adminFetch } from '@/lib/admin-fetch';
 import { buildDimCsv, buildDimMarkdown } from '@/lib/dim-export';
 import { BILL_STAGE_LABELS, getDaysRemaining, isConsultationOpen } from '@/lib/constants';
 import type { Bill, Consultation, Regulation } from '@/types/database';
@@ -31,6 +34,8 @@ export function AdminLegislasiClient({
   const [newSummary, setNewSummary] = useState('');
   const [newStage, setNewStage] = useState<number>(1);
   const [creating, setCreating] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [pendingDeleteBill, setPendingDeleteBill] = useState<Bill | null>(null);
   const [docLinks, setDocLinks] = useState<Record<string, { academic: string; draft: string }>>(
     () =>
       Object.fromEntries(
@@ -51,18 +56,20 @@ export function AdminLegislasiClient({
       fd.set('stage', String(newStage));
       fd.set('sortOrder', String(bills.length + 1));
 
-      const res = await fetch('/api/admin/bills', { method: 'POST', body: fd });
-      const data = (await res.json()) as { item?: Bill; error?: string };
-      if (!res.ok || !data.item) {
-        showToast(data.error ?? 'Gagal menambahkan RUU');
+      const res = await adminFetch<{ item?: Bill; error?: string }>('/api/admin/bills', {
+        method: 'POST',
+        body: fd,
+      });
+      if (!res.ok || !res.data?.item) {
+        showToast(res.error ?? 'Gagal menambahkan RUU');
         return;
       }
-      setBills((prev) => [...prev, data.item!]);
+      setBills((prev) => [...prev, res.data!.item!]);
       setDocLinks((prev) => ({
         ...prev,
-        [data.item!.id]: {
-          academic: data.item!.academic_paper_url ?? '',
-          draft: data.item!.draft_url ?? '',
+        [res.data!.item!.id]: {
+          academic: res.data!.item!.academic_paper_url ?? '',
+          draft: res.data!.item!.draft_url ?? '',
         },
       }));
       setNewTitle('');
@@ -83,42 +90,68 @@ export function AdminLegislasiClient({
       draftUrl?: string;
     },
   ) {
-    const fd = new FormData();
-    fd.set('id', id);
-    if (updates.stage) fd.set('stage', String(updates.stage));
-    if (updates.openSevenDays) fd.set('openSevenDays', 'true');
-    if (updates.resultingRegulationId !== undefined) {
-      fd.set('resultingRegulationId', updates.resultingRegulationId ?? '');
-    }
-    if (updates.academicPaperUrl !== undefined) {
-      fd.set('academicPaperUrl', updates.academicPaperUrl.trim());
-    }
-    if (updates.draftUrl !== undefined) {
-      fd.set('draftUrl', updates.draftUrl.trim());
-    }
+    setBusyId(id);
+    try {
+      const fd = new FormData();
+      fd.set('id', id);
+      if (updates.stage) fd.set('stage', String(updates.stage));
+      if (updates.openSevenDays) fd.set('openSevenDays', 'true');
+      if (updates.resultingRegulationId !== undefined) {
+        fd.set('resultingRegulationId', updates.resultingRegulationId ?? '');
+      }
+      if (updates.academicPaperUrl !== undefined) {
+        fd.set('academicPaperUrl', updates.academicPaperUrl.trim());
+      }
+      if (updates.draftUrl !== undefined) {
+        fd.set('draftUrl', updates.draftUrl.trim());
+      }
 
-    const res = await fetch('/api/admin/bills', { method: 'PATCH', body: fd });
-    const data = (await res.json()) as { item?: Bill; error?: string };
-    if (!res.ok || !data.item) {
-      showToast(data.error ?? 'Gagal memperbarui RUU');
-      return;
+      const res = await adminFetch<{ item?: Bill; error?: string }>('/api/admin/bills', {
+        method: 'PATCH',
+        body: fd,
+      });
+      if (!res.ok || !res.data?.item) {
+        showToast(res.error ?? 'Gagal memperbarui RUU');
+        return;
+      }
+      setBills((prev) => prev.map((b) => (b.id === id ? res.data!.item! : b)));
+      showToast('Status RUU diperbarui');
+    } finally {
+      setBusyId(null);
     }
-    setBills((prev) => prev.map((b) => (b.id === id ? data.item! : b)));
-    showToast('Status RUU diperbarui');
   }
 
-  async function deleteBill(id: string) {
-    const res = await fetch(`/api/admin/bills?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
-    if (!res.ok) {
-      showToast('Gagal menghapus RUU');
-      return;
+  async function confirmDeleteBill() {
+    if (!pendingDeleteBill) return;
+    const id = pendingDeleteBill.id;
+    setBusyId(id);
+    try {
+      const res = await adminFetch<{ ok?: boolean; error?: string }>(
+        `/api/admin/bills?id=${encodeURIComponent(id)}`,
+        { method: 'DELETE' },
+      );
+      if (!res.ok) {
+        showToast(res.error ?? 'Gagal menghapus RUU');
+        return;
+      }
+      setBills((prev) => prev.filter((b) => b.id !== id));
+      showToast('RUU dihapus');
+    } finally {
+      setBusyId(null);
+      setPendingDeleteBill(null);
     }
-    setBills((prev) => prev.filter((b) => b.id !== id));
-    showToast('RUU dihapus');
   }
 
   return (
     <div className="space-y-12">
+      <ConfirmDialog
+        open={Boolean(pendingDeleteBill)}
+        title="Hapus RUU PROLEGMAS?"
+        description={`RUU "${pendingDeleteBill?.title ?? ''}" beserta keterkaitan uji publiknya akan dihapus permanen.`}
+        busy={Boolean(pendingDeleteBill && busyId === pendingDeleteBill.id)}
+        onConfirm={confirmDeleteBill}
+        onCancel={() => setPendingDeleteBill(null)}
+      />
       <section className="grid gap-8 lg:grid-cols-12">
         <form onSubmit={handleCreateBill} className="card-flat space-y-4 p-6 lg:col-span-4">
           <h2 className="disp text-[1.4rem]">Tambah RUU baru</h2>
@@ -191,6 +224,7 @@ export function AdminLegislasiClient({
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   <select
                     aria-label={`Ubah tahap ${bill.title}`}
+                    disabled={busyId === bill.id}
                     className="field-select w-auto"
                     value={bill.stage}
                     onChange={(e) => updateBill(bill.id, { stage: Number(e.target.value) })}
@@ -204,16 +238,18 @@ export function AdminLegislasiClient({
 
                   <button
                     type="button"
+                    disabled={busyId === bill.id}
                     className="btn btn-a"
                     onClick={() => updateBill(bill.id, { openSevenDays: true })}
                   >
-                    Buka uji publik 7 hari
+                    {busyId === bill.id ? 'Menyimpan...' : 'Buka uji publik 7 hari'}
                   </button>
 
                   <button
                     type="button"
+                    disabled={busyId === bill.id}
                     className="btn btn-s"
-                    onClick={() => deleteBill(bill.id)}
+                    onClick={() => setPendingDeleteBill(bill)}
                   >
                     Hapus
                   </button>
@@ -278,57 +314,40 @@ export function AdminLegislasiClient({
                 </div>
 
                 <div className="mt-4 grid gap-3 border-t border-[var(--garis)] pt-4 sm:grid-cols-2">
-                  <div>
-                    <label
-                      htmlFor={`bill-na-${bill.id}`}
-                      className="block text-[0.82rem] font-medium text-[var(--redam)]"
-                    >
-                      Tautan Naskah Akademik (https://)
-                    </label>
-                    <input
-                      id={`bill-na-${bill.id}`}
-                      type="url"
-                      placeholder="https://drive.google.com/..."
-                      className="field-input mt-1 text-[0.85rem]"
-                      value={docLinks[bill.id]?.academic ?? ''}
-                      onChange={(e) =>
-                        setDocLinks((prev) => ({
-                          ...prev,
-                          [bill.id]: {
-                            academic: e.target.value,
-                            draft: prev[bill.id]?.draft ?? '',
-                          },
-                        }))
-                      }
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor={`bill-draft-${bill.id}`}
-                      className="block text-[0.82rem] font-medium text-[var(--redam)]"
-                    >
-                      Tautan Draf RUU (https://)
-                    </label>
-                    <input
-                      id={`bill-draft-${bill.id}`}
-                      type="url"
-                      placeholder="https://drive.google.com/..."
-                      className="field-input mt-1 text-[0.85rem]"
-                      value={docLinks[bill.id]?.draft ?? ''}
-                      onChange={(e) =>
-                        setDocLinks((prev) => ({
-                          ...prev,
-                          [bill.id]: {
-                            academic: prev[bill.id]?.academic ?? '',
-                            draft: e.target.value,
-                          },
-                        }))
-                      }
-                    />
-                  </div>
+                  <DocumentUrlField
+                    id={`bill-na-${bill.id}`}
+                    label="Tautan Naskah Akademik (https://)"
+                    value={docLinks[bill.id]?.academic ?? ''}
+                    onChange={(val) =>
+                      setDocLinks((prev) => ({
+                        ...prev,
+                        [bill.id]: {
+                          academic: val,
+                          draft: prev[bill.id]?.draft ?? '',
+                        },
+                      }))
+                    }
+                    helperText=""
+                  />
+                  <DocumentUrlField
+                    id={`bill-draft-${bill.id}`}
+                    label="Tautan Draf RUU (https://)"
+                    value={docLinks[bill.id]?.draft ?? ''}
+                    onChange={(val) =>
+                      setDocLinks((prev) => ({
+                        ...prev,
+                        [bill.id]: {
+                          academic: prev[bill.id]?.academic ?? '',
+                          draft: val,
+                        },
+                      }))
+                    }
+                    helperText=""
+                  />
                   <div className="sm:col-span-2">
                     <button
                       type="button"
+                      disabled={busyId === bill.id}
                       className="btn btn-s"
                       onClick={() =>
                         updateBill(bill.id, {
@@ -337,7 +356,7 @@ export function AdminLegislasiClient({
                         })
                       }
                     >
-                      Simpan tautan dokumen
+                      {busyId === bill.id ? 'Menyimpan...' : 'Simpan tautan dokumen'}
                     </button>
                   </div>
                 </div>

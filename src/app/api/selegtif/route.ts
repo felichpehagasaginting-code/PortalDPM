@@ -5,11 +5,13 @@ import { writeAuditLog } from '@/lib/audit';
 import { encryptVaultValue } from '@/lib/crypto';
 import { validateActiveStudentNim } from '@/lib/nim-validator';
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
+import { isTurnstileEnforced, verifyTurnstileToken } from '@/lib/turnstile';
 import { selegtifRegisterSchema } from '@/lib/validation';
 
 export async function POST(request: Request) {
   const ip = getClientIp(request.headers);
-  const limit = await checkRateLimit('selegtif', ip, 5, 3600);
+  const ipCap = isTurnstileEnforced() ? 30 : 5;
+  const limit = await checkRateLimit('selegtif', ip, ipCap, 3600);
   if (!limit.allowed) {
     return NextResponse.json(
       { error: 'Terlalu banyak percobaan pendaftaran dari perangkat ini. Coba lagi nanti.' },
@@ -22,6 +24,15 @@ export async function POST(request: Request) {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: 'Format data tidak valid.' }, { status: 400 });
+  }
+
+  const turnstileToken =
+    typeof body === 'object' && body !== null && 'turnstileToken' in body
+      ? String((body as { turnstileToken?: unknown }).turnstileToken ?? '')
+      : '';
+  const tsCheck = await verifyTurnstileToken(turnstileToken, ip);
+  if (!tsCheck.ok) {
+    return NextResponse.json({ error: tsCheck.error ?? 'Verifikasi keamanan gagal.' }, { status: 400 });
   }
 
   const parsed = selegtifRegisterSchema.safeParse(body);

@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { TurnstileWidget } from '@/components/ui/TurnstileWidget';
 import { useToast } from '@/components/ui/Toast';
 import {
   BILL_STAGE_LABELS,
@@ -10,6 +11,16 @@ import {
   isConsultationOpen,
 } from '@/lib/constants';
 import type { Bill } from '@/types/database';
+
+const PROLEGMAS_DRAFT_KEY = 'parlemen-chronicles-prolegmas-draft-v1';
+
+interface ProlegmasDraft {
+  billId: string;
+  nim: string;
+  prodi: string;
+  articleRef: string;
+  feedback: string;
+}
 
 export function ProlegmasView({
   bills,
@@ -35,6 +46,62 @@ export function ProlegmasView({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const [draftHydrated, setDraftHydrated] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileReset, setTurnstileReset] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      try {
+        const raw = window.localStorage.getItem(PROLEGMAS_DRAFT_KEY);
+        if (raw) {
+          const draft = JSON.parse(raw) as Partial<ProlegmasDraft>;
+          if (draft.billId && openBills.some((b) => b.id === draft.billId)) {
+            setSelectedBillId(draft.billId);
+          }
+          if (draft.nim) setNim(draft.nim);
+          if (draft.prodi) setProdi(draft.prodi);
+          if (draft.articleRef) setArticleRef(draft.articleRef);
+          if (draft.feedback) setFeedback(draft.feedback);
+        }
+      } catch {
+        // Ignore storage read errors
+      } finally {
+        setDraftHydrated(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+    // Hydrate once on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!draftHydrated) return;
+    if (!nim && !articleRef && !feedback) {
+      try {
+        window.localStorage.removeItem(PROLEGMAS_DRAFT_KEY);
+      } catch {
+        // Ignore
+      }
+      return;
+    }
+    try {
+      const payload: ProlegmasDraft = {
+        billId: selectedBillId,
+        nim,
+        prodi,
+        articleRef,
+        feedback,
+      };
+      window.localStorage.setItem(PROLEGMAS_DRAFT_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [draftHydrated, selectedBillId, nim, prodi, articleRef, feedback]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -51,11 +118,13 @@ export function ProlegmasView({
           prodi,
           articleRef,
           feedback,
+          turnstileToken: turnstileToken || undefined,
         }),
       });
 
       const payload = (await res.json()) as { error?: string };
       if (!res.ok) {
+        setTurnstileReset((n) => n + 1);
         setError(payload.error ?? 'Gagal mengirim masukan pasal.');
         return;
       }
@@ -63,9 +132,15 @@ export function ProlegmasView({
       setSubmitted(true);
       setArticleRef('');
       setFeedback('');
+      setTurnstileReset((n) => n + 1);
+      try {
+        window.localStorage.removeItem(PROLEGMAS_DRAFT_KEY);
+      } catch {
+        // Ignore
+      }
       showToast('Masukan pasal terkirim');
     } catch {
-      setError('Koneksi terputus saat mengirim masukan. Periksa jaringan lalu coba lagi.');
+      setError('Koneksi terputus saat mengirim masukan. Draf tetap tersimpan di perangkat ini.');
     } finally {
       setSubmitting(false);
     }
@@ -291,6 +366,29 @@ export function ProlegmasView({
                     {feedback.trim().length} / 2500 karakter · minimal 15
                   </p>
                 </div>
+
+                {(nim.trim().length > 0 || articleRef.trim().length > 0 || feedback.trim().length > 0) && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[var(--garis)] bg-[var(--kertas)] px-3.5 py-2.5 text-[0.84rem] text-[var(--redam)]">
+                    <span>Draf masukan tersimpan otomatis di perangkat ini.</span>
+                    <button
+                      type="button"
+                      className="underline underline-offset-2"
+                      onClick={() => {
+                        setArticleRef('');
+                        setFeedback('');
+                        try {
+                          window.localStorage.removeItem(PROLEGMAS_DRAFT_KEY);
+                        } catch {
+                          // Ignore
+                        }
+                      }}
+                    >
+                      Kosongkan draf
+                    </button>
+                  </div>
+                )}
+
+                <TurnstileWidget onToken={setTurnstileToken} resetSignal={turnstileReset} />
 
                 {error && (
                   <p role="alert" className="text-[0.9rem] font-medium text-[var(--gagal)]">

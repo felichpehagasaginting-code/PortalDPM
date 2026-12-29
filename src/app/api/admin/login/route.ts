@@ -10,10 +10,12 @@ import {
   verifyPassword,
 } from '@/lib/password';
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
+import { verifyTurnstileToken } from '@/lib/turnstile';
 
 const loginSchema = z.object({
   email: z.string().trim().email('Format email tidak valid.'),
   password: z.string().min(6, 'Kata sandi minimal 6 karakter.'),
+  turnstileToken: z.string().optional(),
 });
 
 export async function POST(request: Request) {
@@ -39,6 +41,11 @@ export async function POST(request: Request) {
       { error: parsed.error.issues[0]?.message ?? 'Data login tidak valid.' },
       { status: 400 },
     );
+  }
+
+  const tsCheck = await verifyTurnstileToken(parsed.data.turnstileToken, ip);
+  if (!tsCheck.ok) {
+    return NextResponse.json({ error: tsCheck.error ?? 'Verifikasi keamanan gagal.' }, { status: 400 });
   }
 
   const db = await getDb();
