@@ -1,8 +1,8 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import { schema } from '@/db';
 import { requireApiAdmin } from '@/lib/admin-api';
-import { mapAdminProfileRow } from '@/lib/auth';
+import { mapAdminProfileRow, revokeUserSessions } from '@/lib/auth';
 import { hashPassword } from '@/lib/password';
 import type { AdminRole, AdminScope } from '@/types/database';
 
@@ -93,6 +93,7 @@ export async function PATCH(request: Request) {
     role?: AdminRole;
     scopes?: AdminScope[];
     isActive?: boolean;
+    resetPassword?: string;
   };
 
   if (!body.userId) {
@@ -110,18 +111,74 @@ export async function PATCH(request: Request) {
   }
   const existing = existingRows[0];
 
+  const nextRole = body.role ?? (existing.role as AdminRole);
+  const nextActive = typeof body.isActive === 'boolean' ? body.isActive : Boolean(existing.isActive);
+  const wouldLoseSuperadmin =
+    existing.role === 'superadmin' &&
+    Boolean(existing.isActive) &&
+    (nextRole !== 'superadmin' || !nextActive);
+
+  if (wouldLoseSuperadmin) {
+    const activeSuperadmins = await auth.db
+      .select({ userId: schema.adminProfiles.userId })
+      .from(schema.adminProfiles)
+      .where(
+        and(
+          eq(schema.adminProfiles.role, 'superadmin'),
+          eq(schema.adminProfiles.isActive, true),
+        ),
+      );
+    if (activeSuperadmins.length <= 1) {
+      return NextResponse.json(
+        {
+          error:
+            'Tidak dapat menonaktifkan atau menurunkan satu-satunya superadmin aktif. Tambahkan admin cadangan terlebih dahulu.',
+        },
+        { status: 400 },
+      );
+    }
+  }
+
+  const resetPassword = body.resetPassword?.trim();
+  if (typeof body.resetPassword === 'string') {
+    if (!resetPassword || resetPassword.length < 8) {
+      return NextResponse.json(
+        { error: 'Kata sandi reset minimal 8 karakter.' },
+        { status: 400 },
+      );
+    }
+    const newHash = await hashPassword(resetPassword);
+    await auth.db
+      .update(schema.adminUsers)
+      .set({ passwordHash: newHash })
+      .where(eq(schema.adminUsers.id, body.userId));
+    await revokeUserSessions(auth.db, body.userId);
+
+    await auth.writeAuditLog({
+      actorId: auth.session.userId,
+      role: auth.session.profile.role,
+      action: 'reset_admin_password',
+      tableName: 'admin_users',
+      rowId: body.userId,
+    });
+  }
+
   await auth.db
     .update(schema.adminProfiles)
     .set({
       displayName: body.displayName?.trim() || existing.displayName,
-      role: body.role ?? existing.role,
+      role: nextRole,
       scopesJson: Array.isArray(body.scopes)
         ? JSON.stringify(body.scopes)
         : existing.scopesJson,
-      isActive: typeof body.isActive === 'boolean' ? body.isActive : existing.isActive,
+      isActive: nextActive,
       updatedAt: new Date().toISOString(),
     })
     .where(eq(schema.adminProfiles.userId, body.userId));
+
+  if (!nextActive) {
+    await revokeUserSessions(auth.db, body.userId);
+  }
 
   const updated = await auth.db
     .select()
@@ -129,14 +186,16 @@ export async function PATCH(request: Request) {
     .where(eq(schema.adminProfiles.userId, body.userId))
     .limit(1);
 
-  await auth.writeAuditLog({
-    actorId: auth.session.userId,
-    role: auth.session.profile.role,
-    action: 'update_admin_user',
-    tableName: 'admin_profiles',
-    rowId: body.userId,
-    metadata: { role: updated[0].role, is_active: updated[0].isActive },
-  });
+  if (typeof body.resetPassword !== 'string') {
+    await auth.writeAuditLog({
+      actorId: auth.session.userId,
+      role: auth.session.profile.role,
+      action: 'update_admin_user',
+      tableName: 'admin_profiles',
+      rowId: body.userId,
+      metadata: { role: updated[0].role, is_active: updated[0].isActive },
+    });
+  }
 
   return NextResponse.json({ profile: mapAdminProfileRow(updated[0]) });
 }

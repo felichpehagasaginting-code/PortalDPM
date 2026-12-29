@@ -1,0 +1,66 @@
+name: Backup Cloudflare D1 (Encrypted)
+
+# Membutuhkan GitHub Repository Secrets:
+# - CLOUDFLARE_API_TOKEN (izin: D1 Read)
+# - CLOUDFLARE_ACCOUNT_ID
+# - BACKUP_ENCRYPTION_PASSPHRASE (simpan salinan di Ketua Umum + Waketum I & II)
+on:
+  schedule:
+    - cron: '0 20 * * *' # 03:00 WIB setiap hari
+  workflow_dispatch:
+
+concurrency:
+  group: backup-d1
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Export remote D1 database
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm exec wrangler d1 export portal-dpm-db --remote --output=backup-dpm.sql
+
+      - name: Verify SQLite restore integrity
+        run: |
+          sudo apt-get update -y && sudo apt-get install -y sqlite3
+          sqlite3 test-restore.db < backup-dpm.sql
+          sqlite3 test-restore.db "SELECT 'site_settings', COUNT(*) FROM site_settings UNION ALL SELECT 'bills', COUNT(*) FROM bills UNION ALL SELECT 'admin_users', COUNT(*) FROM admin_users UNION ALL SELECT 'audit_logs', COUNT(*) FROM audit_logs;"
+          rm -f test-restore.db
+
+      - name: Encrypt dump with AES-256-CBC (PBKDF2)
+        env:
+          BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+        run: |
+          if [ -z "$BACKUP_ENCRYPTION_PASSPHRASE" ]; then
+            echo "ERROR: BACKUP_ENCRYPTION_PASSPHRASE belum diset di GitHub Secrets."
+            exit 1
+          fi
+          STAMP=$(date -u +%Y-%m-%d_%H%M)
+          OUT="backup-dpm-${STAMP}.sql.enc"
+          openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -salt -in backup-dpm.sql -out "$OUT" -pass env:BACKUP_ENCRYPTION_PASSPHRASE
+          rm -f backup-dpm.sql
+          echo "ARTIFACT_FILE=$OUT" >> "$GITHUB_ENV"
+          ls -lh "$OUT"
+
+      - name: Upload encrypted backup artifact (30 days)
+        uses: actions/upload-artifact@v4
+        with:
+          name: d1-backup-encrypted-${{ github.run_id }}
+          path: ${{ env.ARTIFACT_FILE }}
+          retention-days: 30

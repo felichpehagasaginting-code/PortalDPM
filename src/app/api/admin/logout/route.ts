@@ -2,9 +2,14 @@ import { eq } from 'drizzle-orm';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { getDb, schema } from '@/db';
+import { isSameOriginRequest } from '@/lib/admin-api';
 import { SESSION_COOKIE_NAME, sha256Hex } from '@/lib/password';
 
-export async function POST() {
+export async function POST(request: Request) {
+  if (!isSameOriginRequest(request.headers)) {
+    return NextResponse.json({ error: 'Permintaan lintas origin ditolak.' }, { status: 403 });
+  }
+
   const cookieStore = await cookies();
   const rawToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
 

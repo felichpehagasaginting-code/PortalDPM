@@ -6,14 +6,28 @@ import type {
   AspirationTrackingResult,
 } from '@/types/database';
 
+const TICKET_SUFFIX_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function randomTicketSuffix(length = 3): string {
+  const bytes = new Uint8Array(length);
+  crypto.getRandomValues(bytes);
+  let out = '';
+  for (let i = 0; i < length; i++) {
+    out += TICKET_SUFFIX_ALPHABET[bytes[i] % TICKET_SUFFIX_ALPHABET.length];
+  }
+  return out;
+}
+
 /**
- * Atomically allocates the next ASP-YYYY-XXXX ticket code in Cloudflare D1.
+ * Atomically allocates the next ASP-YYYY-XXXX-RRR ticket code in Cloudflare D1.
+ * The 3-char random suffix prevents sequential enumeration of public ticket trackers.
  */
 export async function allocateTicketCode(year = new Date().getFullYear()): Promise<string> {
+  const suffix = randomTicketSuffix(3);
   const d1 = await getD1Binding();
   if (!d1) {
     const fallback = Math.floor(1000 + Math.random() * 9000);
-    return `ASP-${year}-${fallback}`;
+    return `ASP-${year}-${fallback}-${suffix}`;
   }
 
   const row = await d1
@@ -27,7 +41,7 @@ export async function allocateTicketCode(year = new Date().getFullYear()): Promi
     .first<{ last_seq: number }>();
 
   const seq = Number(row?.last_seq ?? 1);
-  return `ASP-${year}-${String(seq).padStart(4, '0')}`;
+  return `ASP-${year}-${String(seq).padStart(4, '0')}-${suffix}`;
 }
 
 export async function trackAspirationByCode(

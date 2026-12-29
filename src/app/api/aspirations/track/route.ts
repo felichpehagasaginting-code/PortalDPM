@@ -1,9 +1,19 @@
 import { NextResponse } from 'next/server';
 import { getDb } from '@/db';
 import { trackAspirationByCode } from '@/lib/queries/tickets';
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 import { ticketCodeSchema } from '@/lib/validation';
 
 export async function GET(request: Request) {
+  const ip = getClientIp(request.headers);
+  const limit = await checkRateLimit('aspirations_track', ip, 25, 300);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: 'Terlalu banyak pencarian tiket dari perangkat ini. Tunggu beberapa menit lalu coba lagi.' },
+      { status: 429 },
+    );
+  }
+
   const { searchParams } = new URL(request.url);
   const rawCode = searchParams.get('code') ?? '';
   const parsed = ticketCodeSchema.safeParse(rawCode);

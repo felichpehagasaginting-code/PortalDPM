@@ -92,6 +92,11 @@ export default function AdminLoginPage() {
           <button type="submit" disabled={loading} className="btn btn-p w-full">
             {loading ? 'Memeriksa sesi...' : 'Masuk'}
           </button>
+
+          <p className="text-[0.84rem] text-[var(--redam)]">
+            Lupa kata sandi? Hubungi Ketua Umum atau superadmin cadangan (Wakil Ketua I / II) untuk
+            reset sandi melalui panel admin.
+          </p>
         </form>
       </div>
     </main>

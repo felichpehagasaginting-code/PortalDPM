@@ -44,7 +44,10 @@ export const aspirationCreateSchema = z.object({
 });
 
 export const consultationCreateSchema = z.object({
-  billId: z.string().uuid('ID rancangan undang-undang tidak valid.'),
+  billId: z
+    .string()
+    .trim()
+    .regex(/^[a-zA-Z0-9_-]{3,80}$/, 'ID rancangan undang-undang tidak valid.'),
   nim: nimSchema,
   prodi: z.string().trim().min(2, 'Pilih program studi kamu.').max(100),
   articleRef: z
@@ -63,7 +66,10 @@ export const ticketCodeSchema = z
   .string()
   .trim()
   .toUpperCase()
-  .regex(/^ASP-\d{4}-\d{4}$/, 'Format kode tiket harus seperti ASP-2026-0001.');
+  .regex(
+    /^ASP-\d{4}-\d{4}(?:-[A-Z0-9]{3})?$/,
+    'Format kode tiket harus seperti ASP-2027-0001-K7M atau ASP-2026-0001.',
+  );
 
 export function isConsultationOpen(
   stage: number,

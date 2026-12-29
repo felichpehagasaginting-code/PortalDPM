@@ -1,7 +1,7 @@
-import { and, eq, gt } from 'drizzle-orm';
+import { and, eq, gt, ne } from 'drizzle-orm';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { getDb, schema } from '@/db';
+import { type AppDatabase, getDb, schema } from '@/db';
 import { SESSION_COOKIE_NAME, sha256Hex } from '@/lib/password';
 import type { AdminProfile, AdminRole, AdminScope } from '@/types/database';
 
@@ -30,6 +30,7 @@ export async function getCurrentAdmin(): Promise<{
   userId: string;
   email: string;
   profile: AdminProfile;
+  sessionTokenHash: string;
 } | null> {
   const db = await getDb();
   if (!db) return null;
@@ -65,7 +66,27 @@ export async function getCurrentAdmin(): Promise<{
     userId: rows[0].userId,
     email: rows[0].email,
     profile: mapAdminProfileRow(rows[0].profile),
+    sessionTokenHash: tokenHash,
   };
+}
+
+export async function revokeUserSessions(
+  db: AppDatabase,
+  userId: string,
+  exceptTokenHash?: string,
+): Promise<void> {
+  if (exceptTokenHash) {
+    await db
+      .delete(schema.adminSessions)
+      .where(
+        and(
+          eq(schema.adminSessions.userId, userId),
+          ne(schema.adminSessions.tokenHash, exceptTokenHash),
+        ),
+      );
+    return;
+  }
+  await db.delete(schema.adminSessions).where(eq(schema.adminSessions.userId, userId));
 }
 
 export function canAccessScope(profile: AdminProfile, scope: AdminScope): boolean {

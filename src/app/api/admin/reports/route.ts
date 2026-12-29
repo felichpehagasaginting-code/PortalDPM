@@ -1,13 +1,17 @@
+import { headers } from 'next/headers';
 import { eq } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import { getDb, schema } from '@/db';
-import { requireApiAdmin } from '@/lib/admin-api';
+import { isSameOriginRequest } from '@/lib/admin-api';
 import { writeAuditLog } from '@/lib/audit';
 import { canAccessScope, getCurrentAdmin } from '@/lib/auth';
 import { mapFinancialReport } from '@/lib/mappers';
 import { httpsDocumentUrlSchema } from '@/lib/validation-url';
 
 async function requireReportAdmin() {
+  if (!isSameOriginRequest(await headers())) {
+    return { error: NextResponse.json({ error: 'Permintaan lintas origin ditolak.' }, { status: 403 }) };
+  }
   const session = await getCurrentAdmin();
   if (!session) {
     return { error: NextResponse.json({ error: 'Sesi admin tidak valid.' }, { status: 401 }) };
@@ -74,7 +78,7 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const auth = await requireApiAdmin({ scope: 'kpi' });
+  const auth = await requireReportAdmin();
   if ('error' in auth) return auth.error;
 
   const { searchParams } = new URL(request.url);
@@ -85,7 +89,7 @@ export async function DELETE(request: Request) {
 
   await auth.db.delete(schema.financialReports).where(eq(schema.financialReports.id, id));
 
-  await auth.writeAuditLog({
+  await writeAuditLog({
     actorId: auth.session.userId,
     role: auth.session.profile.role,
     action: 'delete_financial_report',

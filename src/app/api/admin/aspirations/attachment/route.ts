@@ -29,6 +29,8 @@ export async function GET(request: Request) {
     headers: {
       'Content-Type': attachment.mimeType,
       'Content-Length': String(attachment.sizeBytes),
+      'Content-Disposition': 'inline',
+      'X-Content-Type-Options': 'nosniff',
       'Cache-Control': 'private, no-store',
     },
   });
