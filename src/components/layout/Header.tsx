@@ -167,9 +167,16 @@ export function Header({
           Sampaikan aspirasi
         </Link>
         <Link
-          href="/bantuan"
+          href="/pemira"
           onClick={() => setOpenForPath(null)}
           className="mt-5 border-t border-[var(--garis)] pt-5 text-[1rem] font-semibold no-underline"
+        >
+          Pemira digital (Smart Pemira)
+        </Link>
+        <Link
+          href="/bantuan"
+          onClick={() => setOpenForPath(null)}
+          className="text-[1rem] font-semibold no-underline"
         >
           Bantuan &amp; kamus istilah
         </Link>

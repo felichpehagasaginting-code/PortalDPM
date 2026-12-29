@@ -52,6 +52,12 @@ export function Footer({
             <span>Kami usahakan balas awal dalam 2×24 jam</span>
             <span>Periode {periode}</span>
             <Link
+              href="/pemira"
+              className="inline-flex min-h-[44px] items-center border-b border-[var(--butter-garis)] text-[var(--butter-tinta)] no-underline hover:border-[var(--butter-tinta)]"
+            >
+              Pemira digital
+            </Link>
+            <Link
               href="/studio"
               className="inline-flex min-h-[44px] items-center border-b border-[var(--butter-garis)] text-[var(--butter-tinta)] no-underline hover:border-[var(--butter-tinta)]"
             >

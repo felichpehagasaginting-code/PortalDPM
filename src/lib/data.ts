@@ -8,6 +8,7 @@ import {
   type OrmawaKpiItem,
 } from '@/lib/home-helpers';
 import { mapBill, mapEvent, mapKpiScore } from '@/lib/mappers';
+import { getPemiraBaseUrl, getPemiraStatus, type PemiraPublicStatus } from '@/lib/pemira';
 import type {
   Bill,
   EventItem,
@@ -49,6 +50,8 @@ export interface HomeSummaryData {
   activeConsultationBill: (Bill & { daysLeft: number }) | null;
   nextMeeting: { title: string; date: string; timeLabel?: string } | null;
   upcomingEvents: EventItem[];
+  pemiraBaseUrl: string;
+  pemiraStatus: PemiraPublicStatus | null;
   latestDocuments: Array<{
     id: string;
     kind: 'Regulasi' | 'Risalah';
@@ -125,6 +128,7 @@ export async function getHomeSummaryData(): Promise<HomeSummaryData> {
   const db = await getDb();
 
   if (!db) {
+    const pemiraStatus = await getPemiraStatus();
     return {
       meta: DEFAULT_PORTAL_META,
       activeRegulationsCount: null,
@@ -138,13 +142,15 @@ export async function getHomeSummaryData(): Promise<HomeSummaryData> {
       activeConsultationBill: null,
       nextMeeting: null,
       upcomingEvents: [],
+      pemiraBaseUrl: getPemiraBaseUrl(),
+      pemiraStatus,
       latestDocuments: [],
     };
   }
 
   const todayIso = new Date().toISOString().slice(0, 10);
 
-  const [meta, regRows, billRows, minuteRows, kpiRawRows, aspRows, eventRows] =
+  const [meta, regRows, billRows, minuteRows, kpiRawRows, aspRows, eventRows, pemiraStatus] =
     await Promise.all([
       getPortalMeta(),
       db
@@ -183,6 +189,7 @@ export async function getHomeSummaryData(): Promise<HomeSummaryData> {
         .where(gte(schema.events.eventDate, todayIso))
         .orderBy(asc(schema.events.eventDate))
         .limit(3),
+      getPemiraStatus(),
     ]);
 
   const bills = billRows.map(mapBill);
@@ -274,6 +281,8 @@ export async function getHomeSummaryData(): Promise<HomeSummaryData> {
       : null,
     nextMeeting,
     upcomingEvents,
+    pemiraBaseUrl: getPemiraBaseUrl(),
+    pemiraStatus,
     latestDocuments,
   };
 }

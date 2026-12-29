@@ -11,10 +11,10 @@ Stack dan versi (dari lockfile, jangan nebak):
 - Produksi live: **`https://chronicles.dpmcwe.workers.dev`** (Worker: `chronicles`, D1: `portal-dpm-db` / `1424e18f-17de-49cb-8f9f-b6c0bca5e15f` `APAC-SIN`, deploy via `.github/workflows/deploy-cloudflare.yml`)
 Command: install=`pnpm install` | dev=`pnpm dev` | lint=`pnpm lint` | typecheck=`pnpm typecheck` | test=`pnpm test` (E2E: `pnpm test:e2e`) | build=`pnpm build` (budget: `pnpm check:budget`, Cloudflare: `pnpm cf:build`)
 Struktur folder penting:
-- `src/app/` — route publik (`/`, `/profil`, `/regulasi`, `/aspirasi`, `/rapor`, `/riset`, `/agenda`, `/bantuan`, `/studio`), `/admin/*`, dan `/api/*`
+- `src/app/` — route publik (`/`, `/profil`, `/regulasi`, `/aspirasi`, `/rapor`, `/riset`, `/agenda`, `/pemira`, `/bantuan`, `/studio`), `/admin/*`, dan `/api/*`
 - `src/components/` — komponen UI per domain (`admin`, `agenda`, `aspirasi`, `botanical`, `home`, `layout`, `profil`, `rapor`, `regulasi`, `ui`)
 - `src/db/` — skema Drizzle (`schema.ts`, 21 tabel SQLite) & helper koneksi D1 (`index.ts`)
-- `src/lib/` — auth/session cookie D1 (`auth.ts`, `password.ts`, `admin-api.ts`, `audit.ts`), crypto (`crypto.ts`), rate-limit D1 (`rate-limit.ts`), validasi Zod & URL (`validation.ts`, `validation-url.ts`), mappers (`mappers.ts`), query tiket (`queries/tickets.ts`), botanical engine (`src/lib/botanical/{palettes,engine,export}.ts`), unit test (`__tests__/core.test.ts`)
+- `src/lib/` — auth/session cookie D1 (`auth.ts`, `password.ts`, `admin-api.ts`, `audit.ts`), crypto (`crypto.ts`), integrasi Smart Pemira (`pemira.ts`), rate-limit D1 (`rate-limit.ts`), validasi Zod & URL (`validation.ts`, `validation-url.ts`), mappers (`mappers.ts`), query tiket (`queries/tickets.ts`), botanical engine (`src/lib/botanical/{palettes,engine,export}.ts`), unit test (`__tests__/{core,security,pemira}.test.ts`)
 - `src/proxy.ts` — cek keberadaan cookie `pc_admin_session` di `/admin/:path*` (validasi penuh tetap di `requireAdmin()`)
 - `drizzle/` — migrasi SQLite (`migrations/0000_*.sql`) dan seed baseline (`seed.sql`)
 - `README.md`, `docs/RUNBOOK.md`, `docs/pakta-integritas-draf.md`, `docs/policy-brief-musma-2026.md`, `docs/spec-d1.md`, `DESIGN.md`, `PRD.md`, `UX-HEURISTICS.md`
@@ -22,7 +22,7 @@ Konvensi kode (pola yang udah ada, contoh error handling):
 - Komponen UI & komentar Bahasa Indonesia; identifier kode Bahasa Inggris.
 - Auth admin pakai cookie `pc_admin_session` (`HttpOnly; SameSite=Lax; Secure` di produksi) + SHA-256 hash di `admin_sessions` + password PBKDF2-SHA256 (Web Crypto, 100k iterasi). Otorisasi wajib dicek eksplisit via `requireAdmin()` / `requireApiAdmin()`.
 - Rate limit IP memprioritaskan `cf-connecting-ip`, lalu `x-forwarded-for`, lalu `x-real-ip`.
-- Halaman kerja (`/regulasi`, `/aspirasi`, `/rapor`, `/riset`, `/agenda`) tidak boleh memuat GSAP/Lenis (`scripts/check-bundle-budget.mjs`).
+- Halaman kerja (`/regulasi`, `/aspirasi`, `/rapor`, `/riset`, `/agenda`, `/pemira`) tidak boleh memuat GSAP/Lenis (`scripts/check-bundle-budget.mjs`).
 Keputusan penting (dan alasannya):
 - Migrasi penuh ke Cloudflare D1 + Drizzle ORM tanpa R2 (100% gratis, tanpa kartu kredit). Foto aspirasi privat dikompres (<= 1.5 MB) sebagai `BLOB` di D1 (`aspiration_attachments`); dokumen PDF & foto profil memakai tautan `https://` tervalidasi (mis. Google Drive resmi DPM).
 - `images.unoptimized: true` di `next.config.ts` karena optimasi gambar bawaan Next.js tidak gratis di Cloudflare Workers.

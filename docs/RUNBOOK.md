@@ -97,3 +97,9 @@ Dokumen ini disiapkan untuk Dewan Inti, Badan TI & PDD, serta **minimal 2 admin 
 - **Rotasi secret:** rotasi `CLOUDFLARE_API_TOKEN` jika pernah dibagikan atau terekspos di log/chat, lalu perbarui secret di GitHub Repository Secrets.
 - **Jangan pernah** membagikan `NIM_HASH_SECRET`, `VAULT_ENCRYPTION_KEY`, `CRON_SECRET`, atau `BACKUP_ENCRYPTION_PASSPHRASE` di repositori publik atau grup chat.
 - Sebelum merotasi `NIM_HASH_SECRET`, ingat bahwa seluruh `nim_hash` pada `active_students` perlu diimpor ulang agar pencocokan tetap konsisten.
+
+## 7. Integrasi Dua Arah dengan Smart Pemira
+
+- Halaman `/pemira` dan section `/#pemira` membaca status live (buka/tutup, freeze, pleno, tingkat partisipasi, ringkasan paslon tanpa perolehan suara) dari `GET ${NEXT_PUBLIC_PEMIRA_URL}/api/public/portal` (server-side, timeout `3.5s`, revalidate `60s`, fallback aman bila Smart Pemira sedang tidak terjangkau).
+- Default `NEXT_PUBLIC_PEMIRA_URL`: `https://smart-pemira-poltek-cwe.vercel.app`. Di sisi Smart Pemira, variabel `NEXT_PUBLIC_CHRONICLES_URL` default ke `https://chronicles.dpmcwe.workers.dev`.
+- Keduanya berbagi palet **Linen (`#F1EBE0`) + Field (`#22301F`) + Poppy (`#D9472B`/`#A8341F`)** dan tipografi `Bricolage Grotesque`, `Plus Jakarta Sans`, dan `Playfair Display 600`.

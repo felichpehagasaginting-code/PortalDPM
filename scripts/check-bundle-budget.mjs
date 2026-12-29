@@ -14,6 +14,7 @@ const ROUTES_TO_CHECK = [
   { route: '/rapor', manifestRel: 'server/app/rapor/page_client-reference-manifest.js', allowMotion: false, maxAppKb: 25 },
   { route: '/riset', manifestRel: 'server/app/riset/page_client-reference-manifest.js', allowMotion: false, maxAppKb: 25 },
   { route: '/agenda', manifestRel: 'server/app/agenda/page_client-reference-manifest.js', allowMotion: false, maxAppKb: 25 },
+  { route: '/pemira', manifestRel: 'server/app/pemira/page_client-reference-manifest.js', allowMotion: false, maxAppKb: 25 },
 ];
 
 function gzipSizeBytes(relChunkPath) {

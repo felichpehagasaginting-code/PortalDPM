@@ -16,6 +16,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     '/rapor',
     '/riset',
     '/agenda',
+    '/pemira',
     '/aspirasi',
     '/bantuan',
     '/studio',

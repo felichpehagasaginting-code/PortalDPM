@@ -1012,32 +1012,61 @@ export function HomeExperience({ data }: { data: HomeSummaryData }) {
               <h2 className="text-[clamp(2rem,4.5vw,3.5rem)]">Pemira digital Poltek CWE.</h2>
               <p className="mt-4 max-w-[40ch] text-[var(--redam)]">
                 Pemungutan suara Pemilihan Raya Mahasiswa (Pemira) dikelola secara independen oleh
-                KPUM melalui sistem SmartPemira, terpisah dari portal legislasi DPM.
+                KPUM melalui sistem Smart Pemira, terhubung dan setema dengan Parlemen Chronicles.
               </p>
             </div>
 
             <div className="card-flat flex flex-col justify-between gap-6 p-6 md:p-8">
               <div>
-                <p className="text-[0.875rem] font-semibold text-[var(--pelepah)]">
-                  Kanal resmi e-voting KPUM
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[0.875rem] font-semibold text-[var(--pelepah)]">
+                    Kanal resmi e-voting KPUM
+                  </p>
+                  <span
+                    className={`inline-flex items-center rounded-[6px] border px-2.5 py-0.5 text-[0.8rem] font-semibold ${
+                      data.pemiraStatus?.state === 'open'
+                        ? 'border-[var(--lulus)] text-[var(--lulus)]'
+                        : data.pemiraStatus?.state === 'freeze'
+                          ? 'border-[var(--buah-teks)] text-[var(--buah-teks)]'
+                          : data.pemiraStatus?.state === 'pleno'
+                            ? 'border-[var(--pelepah)] text-[var(--pelepah)]'
+                            : 'border-[var(--garis)] text-[var(--redam)]'
+                    }`}
+                  >
+                    {data.pemiraStatus?.label ?? 'Status live menyusul'}
+                  </span>
+                </div>
                 <h3 className="disp mt-2 text-[clamp(1.5rem,2.8vw,2.1rem)] leading-[1.15]">
-                  SmartPemira Politeknik Kelapa Sawit Citra Widya Edukasi
+                  Smart Pemira Politeknik Kelapa Sawit Citra Widya Edukasi
                 </h3>
                 <p className="mt-3 max-w-[56ch] text-[var(--redam)]">
-                  Akses bilik suara digital, cek informasi kandidat, dan pantau pelaksanaan
-                  pemilihan raya mahasiswa langsung di portal resmi SmartPemira.
+                  Akses bilik suara digital, cek struk suara, audit Berita Acara, dan lihat daftar
+                  paslon tanpa membuka data pribadi pemilih.
                 </p>
+                {data.pemiraStatus &&
+                  data.pemiraStatus.dptTotal !== null &&
+                  data.pemiraStatus.dptTotal > 0 &&
+                  data.pemiraStatus.turnoutPct !== null && (
+                    <p className="tabular mt-3 text-[0.9rem] font-medium text-[var(--tinta)]">
+                      Partisipasi saat ini:{' '}
+                      {data.pemiraStatus.voted?.toLocaleString('id-ID') ?? 0} dari{' '}
+                      {data.pemiraStatus.dptTotal.toLocaleString('id-ID')} DPT (
+                      {data.pemiraStatus.turnoutPct.toLocaleString('id-ID')}%)
+                    </p>
+                  )}
               </div>
 
               <div className="flex flex-wrap items-center gap-4">
+                <Link href="/pemira" className="btn btn-p">
+                  Lihat info &amp; status Pemira
+                </Link>
                 <a
-                  href="https://smart-pemira-poltek-cwe.vercel.app/"
+                  href={data.pemiraBaseUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="btn btn-p"
+                  className="btn btn-s"
                 >
-                  Buka portal SmartPemira
+                  Buka Smart Pemira
                 </a>
                 <Link href="/regulasi/prolegmas" className="link-u">
                   Lihat RUU Pemira Digital

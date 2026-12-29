@@ -37,6 +37,7 @@ test.describe('Portal Parlemen Chronicles smoke tests', () => {
       '/rapor',
       '/riset',
       '/agenda',
+      '/pemira',
       '/aspirasi',
       '/bantuan',
       '/studio',
@@ -102,4 +103,25 @@ test.describe('Portal Parlemen Chronicles smoke tests', () => {
     expect(headers['x-frame-options']).toBe('DENY');
     expect(headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
     expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
+  });
+
+  test('Pemira hub renders cleanly at desktop and mobile widths without overflow', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    await page.setViewportSize({ width: 375, height: 812 });
+    const res = await page.goto('/pemira');
+    expect(res?.status()).toBe(200);
+    await expect(page.getByRole('heading', { level: 1, name: 'Pemira digital' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Buka bilik suara' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Periksa struk' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Buka portal verifikasi' })).toBeVisible();
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth + 1,
+    );
+    expect(overflow).toBe(false);
+    expect(errors).toEqual([]);
   });
